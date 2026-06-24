@@ -326,3 +326,49 @@ export interface PasswordEntry {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface PublicUserProfile {
+  id: number;
+  name: string;
+  role: string;
+  designation?: string | null;
+  phone?: string | null;
+  companyName?: string | null;
+}
+
+export type TaskStatus = "todo" | "in_progress" | "done";
+export type TaskPriority = "low" | "medium" | "high";
+
+export interface Task {
+  id: number;
+  title: string;
+  notes?: string | null;
+  status: TaskStatus;
+  priority: TaskPriority;
+  /** ISO date (YYYY-MM-DD) */
+  dueDate?: string | null;
+  parentId?: number | null;
+  position: number;
+  completedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TaskInput {
+  title: string;
+  notes?: string | null;
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  dueDate?: string | null;
+  parentId?: number | null;
+}
+
+export interface TaskUpdate {
+  title?: string;
+  notes?: string | null;
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  dueDate?: string | null;
+  parentId?: number | null;
+  position?: number;
+}

@@ -2,19 +2,20 @@ import React from "react";
 import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard,
+  UploadCloud,
+  FileSignature,
+  Users,
   UserCog,
-  ShieldCheck,
-  LogOut,
-  Building2,
   Building,
+  Building2,
   Wallet,
   Receipt,
-  DollarSign,
-  UploadCloud,
-  Users,
-  Settings,
-  FileText,
   KeyRound,
+  Settings,
+  ShieldCheck,
+  LogOut,
+  CircleUserRound,
+  DollarSign,
 } from "lucide-react";
 import {
   Sidebar,
@@ -33,7 +34,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useAuth } from "@/lib/auth";
-import { useSystemBranding } from "@/hooks/use-system-settings";
+import { useSystemSettings } from "@/hooks/use-system-settings";
 import leoLogo from "@/assets/x1.png";
 
 type NavItem = {
@@ -45,24 +46,54 @@ type NavItem = {
 
 const ALL_NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/upload", label: "Passport Upload", icon: UploadCloud, roles: ["superuser", "admin", "company"] },
-  { href: "/master-list", label: "Master List", icon: Users, roles: ["superuser", "admin", "company", "client", "agent", "employee"] },
+  { href: "/upload", label: "Process Document", icon: UploadCloud, roles: ["superuser", "admin", "company"] },
+  { href: "/master-list", label: "Master List", icon: Users, roles: ["superuser", "admin", "company", "client", "agent"] },
   { href: "/companies", label: "Companies", icon: Building2, roles: ["superuser", "admin", "company"] },
   { href: "/clients", label: "Clients", icon: Building, roles: ["superuser", "admin"] },
-  { href: "/loa", label: "Letter of Appointment", icon: FileText, roles: ["superuser", "admin", "company"] },
-  { href: "/billing", label: "Invoices & Quotes", icon: Receipt, roles: ["superuser", "admin", "company", "client"] },
+  { href: "/loa", label: "Letter of Appointment", icon: FileSignature, roles: ["superuser", "admin", "company"] },
   { href: "/expenses", label: "Expenses", icon: Wallet, roles: ["superuser", "admin"] },
   { href: "/salary", label: "Salary Generator", icon: DollarSign, roles: ["superuser", "admin"] },
+  { href: "/billing", label: "Invoices & Quotes", icon: Receipt, roles: ["superuser", "admin", "company", "client"] },
   { href: "/passwords", label: "Passwords", icon: KeyRound, roles: ["superuser", "admin"] },
   { href: "/users", label: "User Management", icon: UserCog, roles: ["superuser", "admin"] },
   { href: "/permissions", label: "Permissions", icon: ShieldCheck, roles: ["superuser"] },
   { href: "/settings", label: "Settings", icon: Settings, roles: ["superuser"] },
 ];
 
+function BrandMark({ size = "default" }: { size?: "default" | "small" }) {
+  const dim = size === "small" ? "h-7 w-7" : "h-8 w-8";
+  const text = size === "small" ? "text-sm" : "text-base";
+  const { appName, logoImage } = useSystemSettings();
+  const initial = (appName.trim()[0] ?? "L").toUpperCase();
+  return (
+    <div className="flex items-center gap-2.5">
+      <div
+        className={`${dim} relative flex-shrink-0 rounded-lg flex items-center justify-center shadow-[0_4px_12px_-2px_rgba(60,140,120,0.5)] overflow-hidden`}
+        style={{
+          background: logoImage
+            ? "transparent"
+            : "linear-gradient(135deg, hsl(var(--brand-grad-from)), hsl(var(--brand-grad-via)), hsl(var(--brand-grad-to)))",
+        }}
+      >
+        {logoImage ? (
+          <img src={logoImage} alt={appName} className="h-full w-full object-cover" />
+        ) : (
+          <>
+            <span className="font-extrabold text-white text-[11px] tracking-tighter">{initial}</span>
+            <div className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-300 ring-2 ring-sidebar" />
+          </>
+        )}
+      </div>
+      <div className="flex flex-col leading-tight">
+        <span className={`${text} font-bold tracking-tight text-sidebar-foreground`}>{appName}</span>
+      </div>
+    </div>
+  );
+}
+
 function AppSidebar() {
   const [location] = useLocation();
   const { user, logout } = useAuth();
-  const branding = useSystemBranding();
   const { isMobile, setOpenMobile } = useSidebar();
   const role = user?.role ?? null;
 
@@ -75,44 +106,44 @@ function AppSidebar() {
   );
 
   const overviewItems = visibleItems.filter((i) => i.href === "/");
-  const peopleItems = visibleItems.filter((i) => ["/upload", "/master-list"].includes(i.href));
   const operationsItems = visibleItems.filter((i) =>
-    ["/companies", "/clients", "/loa", "/billing", "/expenses", "/salary", "/passwords"].includes(i.href),
+    ["/upload", "/master-list", "/companies", "/clients", "/loa", "/expenses", "/salary", "/billing", "/passwords"].includes(i.href),
   );
-  const adminItems = visibleItems.filter((i) =>
-    ["/users", "/permissions", "/settings"].includes(i.href),
-  );
+  const adminItems = visibleItems.filter((i) => i.href === "/users" || i.href === "/permissions");
+  const systemItems = visibleItems.filter((i) => i.href === "/settings");
 
   const groups = [
     { group: "Overview", items: overviewItems },
-    ...(peopleItems.length > 0 ? [{ group: "People", items: peopleItems }] : []),
-    ...(operationsItems.length > 0 ? [{ group: "Operations", items: operationsItems }] : []),
+    { group: "Operations", items: operationsItems },
     ...(adminItems.length > 0 ? [{ group: "Admin", items: adminItems }] : []),
+    ...(systemItems.length > 0 ? [{ group: "System", items: systemItems }] : []),
   ].filter((g) => g.items.length > 0);
 
   return (
-    <Sidebar>
-      <SidebarHeader className="border-b border-sidebar-border px-4 py-4">
-        <img
-          src={branding.logoImage ?? leoLogo}
-          alt={branding.appName}
-          className="h-10 w-auto max-w-full object-contain"
-        />
+    <Sidebar collapsible="icon">
+      <SidebarHeader className="px-3 py-4 border-b border-sidebar-border">
+        <BrandMark />
       </SidebarHeader>
 
       <SidebarContent>
         {groups.map(({ group, items }) => (
           <SidebarGroup key={group}>
-            <SidebarGroupLabel>{group}</SidebarGroupLabel>
+            <SidebarGroupLabel className="text-[10px] font-mono uppercase tracking-[0.15em]">
+              {group}
+            </SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 {items.map(({ href, label, icon: Icon }) => {
-                  const active = href === "/" ? location === "/" : location === href;
+                  const active =
+                    href === "/"
+                      ? location === "/"
+                      : location === href ||
+                        (href === "/master-list" && location === "/passports");
                   return (
                     <SidebarMenuItem key={href}>
-                      <SidebarMenuButton asChild isActive={active}>
+                      <SidebarMenuButton asChild isActive={active} tooltip={label}>
                         <Link href={href} onClick={handleNavClick}>
-                          <Icon />
+                          <Icon className="h-4 w-4" />
                           <span>{label}</span>
                         </Link>
                       </SidebarMenuButton>
@@ -125,24 +156,33 @@ function AppSidebar() {
         ))}
       </SidebarContent>
 
-      <SidebarFooter className="border-t border-sidebar-border p-3">
-        <div className="px-2 py-1 mb-2">
-          <p className="text-sm font-medium text-sidebar-foreground truncate">{user?.name}</p>
-          <p className="text-xs text-sidebar-foreground/60 truncate">{user?.email}</p>
-          {role && (
-            <span className="inline-block mt-1.5 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded-full bg-sidebar-accent text-sidebar-accent-foreground capitalize">
+      <SidebarFooter className="border-t border-sidebar-border">
+        <div className="rounded-lg bg-[#e8dec4] px-3 py-2.5 flex items-center justify-center">
+          <img
+            src={leoLogo}
+            alt="LEO Employment Services"
+            className="w-full h-auto max-h-12 object-contain"
+          />
+        </div>
+        {role && (
+          <Link
+            href="/profile"
+            onClick={handleNavClick}
+            className="px-2 py-1 flex items-center gap-2 rounded-md hover:bg-sidebar-accent/50 transition group"
+          >
+            <CircleUserRound className="h-3.5 w-3.5 text-sidebar-foreground/50 group-hover:text-sidebar-foreground transition" />
+            <span className="text-[10px] font-mono uppercase tracking-wider text-sidebar-foreground/50 group-hover:text-sidebar-foreground transition">
               {role}
             </span>
-          )}
-        </div>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton onClick={() => logout()}>
-              <LogOut />
-              <span>Sign out</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+          </Link>
+        )}
+        <button
+          onClick={() => logout()}
+          className="w-full flex items-center justify-center gap-2 rounded-md px-3 py-2 text-[12px] font-medium text-sidebar-foreground/75 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          Sign out
+        </button>
       </SidebarFooter>
     </Sidebar>
   );
@@ -153,11 +193,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset className="bg-app-shell min-h-svh">
-        <header className="flex h-14 items-center gap-2 border-b border-border/60 bg-background/70 backdrop-blur px-4 md:hidden">
-          <SidebarTrigger />
-          <span className="text-sm font-semibold">LEO OS</span>
+        <header className="flex md:hidden items-center gap-3 px-4 py-3 border-b border-border bg-background/80 backdrop-blur-md sticky top-0 z-30">
+          <SidebarTrigger className="h-8 w-8" />
+          <BrandMark size="small" />
         </header>
-        <div className="flex-1 p-4 md:p-8">{children}</div>
+        <div className="flex-1 overflow-auto p-4 md:p-8 lg:p-10">{children}</div>
       </SidebarInset>
     </SidebarProvider>
   );

@@ -26,6 +26,10 @@ import { EmployeeProfilePage } from "@/pages/employee-profile";
 import { SettingsPage } from "@/pages/settings";
 import { UsersPage } from "@/pages/users";
 import { PermissionsPage } from "@/pages/permissions";
+import { ProfilePage } from "@/pages/profile";
+import { UserProfilePage } from "@/pages/user-profile";
+import { NotFoundPage } from "@/pages/not-found";
+import { ExpenseVoucherPrintPage } from "@/pages/expense-voucher-print";
 
 const queryClient = new QueryClient();
 
@@ -34,8 +38,10 @@ function AppRoutes() {
     <Switch>
       <Route path="/login" component={LoginPage} />
       <Route path="/register" component={RegisterPage} />
+      <Route path="/u/:userId" component={UserProfilePage} />
       <Route path="/billing/:id/print" component={BillingPrintPage} />
       <Route path="/loa/:id/print" component={LoaPrintPage} />
+      <Route path="/expenses/:id/print" component={ExpenseVoucherPrintPage} />
       <Route>
         <ProtectedRoute>
           <Switch>
@@ -64,7 +70,12 @@ function AppRoutes() {
                     </RoleRoute>
                   </Route>
                   <Route path="/master-list">
-                    <RoleRoute roles={["admin", "superuser", "company", "client", "agent", "employee"]}>
+                    <RoleRoute roles={["admin", "superuser", "company", "client", "agent"]}>
+                      <MasterListPage />
+                    </RoleRoute>
+                  </Route>
+                  <Route path="/passports">
+                    <RoleRoute roles={["admin", "superuser", "company", "client", "agent"]}>
                       <MasterListPage />
                     </RoleRoute>
                   </Route>
@@ -123,6 +134,8 @@ function AppRoutes() {
                       <SettingsPage />
                     </RoleRoute>
                   </Route>
+                  <Route path="/profile" component={ProfilePage} />
+                  <Route component={NotFoundPage} />
                 </Switch>
               </AppLayout>
             </Route>

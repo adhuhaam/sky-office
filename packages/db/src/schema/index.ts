@@ -13,3 +13,4 @@ export * from "./salary-records.js";
 export * from "./loa.js";
 export * from "./loa-options.js";
 export * from "./passwords.js";
+export * from "./tasks.js";

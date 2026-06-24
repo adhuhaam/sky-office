@@ -26,6 +26,9 @@ function applyAccentHue(hue: number) {
   set("--sidebar-accent-foreground", `${hue} 45% 75%`);
   set("--sidebar-ring", `${hue} 38% 50%`);
   set("--chart-1", `${hue} 38% 42%`);
+  set("--brand-grad-from", `${hue} 45% 55%`);
+  set("--brand-grad-via", `${(hue + 3) % 360} 40% 45%`);
+  set("--brand-grad-to", `${(hue + 8) % 360} 35% 30%`);
 }
 
 let brandingCache: SystemBranding | null = null;
@@ -60,6 +63,10 @@ export function useApplySystemSettings() {
 }
 
 export function useSystemBranding() {
+  return useSystemSettings();
+}
+
+export function useSystemSettings() {
   const [branding, setBranding] = useState<SystemBranding>({
     appName: brandingCache?.appName ?? "LEO OS",
     accentHue: brandingCache?.accentHue ?? DEFAULT_HUE,
