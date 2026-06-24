@@ -1,0 +1,42 @@
+---
+description: Mobile tab screen page layout and header styling conventions
+globs: apps/mobile/app/(tabs)/**/*.tsx
+alwaysApply: false
+---
+
+# Mobile page layout
+
+Use `pageLayoutStyles` from `@/lib/page-layout-styles` for list/table tab screens. Do not duplicate shell styles per page.
+
+## Header structure
+
+1. **Brand row** — Feather icon (14) + uppercase label (`brandRow`, `brandLabel`)
+2. **Title row** — page title left, compact action button right (`titleRow`, `pageTitle`, `addBtn`)
+3. **Subtitle** — one line muted description (`pageSub`)
+
+```tsx
+<View style={pageLayoutStyles.headerBlock}>
+  <View style={pageLayoutStyles.brandRow}>...</View>
+  <View style={pageLayoutStyles.titleRow}>
+    <Text style={[pageLayoutStyles.pageTitle, themed]}>Page Title</Text>
+    <Button onPress={onAdd} style={pageLayoutStyles.addBtn}>+ Add item</Button>
+  </View>
+  <Text style={[pageLayoutStyles.pageSub, themed]}>Short description.</Text>
+</View>
+```
+
+## Action buttons
+
+- Header actions use `pageLayoutStyles.addBtn` — compact, right-aligned in `titleRow`
+- Never use `alignSelf: "stretch"` for header add/upload buttons
+
+## Add / edit forms
+
+- Use `KeyboardSheet` from `@/components/KeyboardAvoid` for add/edit half modals
+- Currency: `fmtMVR` from `@/lib/currency` (Maldivian Rufiyaa), never `$`
+
+## List screens
+
+- `SafeAreaView` + `FlatList` with `contentContainerStyle={[pageLayoutStyles.list, { paddingBottom: tabBarInset }]}`
+- Search/filter toolbars use `searchBox`, `toolbar`, `filterBtn` / `filterBtnFlex`
+- Data tables use `TABLE_HEADER_BG` and `tableCard` from the shared module
