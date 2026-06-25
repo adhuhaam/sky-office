@@ -50,12 +50,14 @@ function brandingShape(row: typeof appSettingsTable.$inferSelect) {
     companyWebsite: row.companyWebsite,
     companyRegistrationNumber: row.companyRegistrationNumber,
     logoImage: row.logoImage,
+    logoImageDark: row.logoImageDark,
   };
 }
 
 function settingsShape(row: typeof appSettingsTable.$inferSelect) {
   return {
     ...brandingShape(row),
+    hasCustomPassword: row.passwordHash != null && row.passwordHash.length > 0,
     hasOpenaiApiKey: row.deepseekApiKey != null && row.deepseekApiKey.length > 0,
     openaiOcrBaseUrl: row.deepseekOcrBaseUrl,
     openaiOcrModel: row.deepseekOcrModel,
@@ -72,6 +74,7 @@ const UpdateBody = z.object({
   companyWebsite: z.string().max(200).nullable().optional(),
   companyRegistrationNumber: z.string().max(100).nullable().optional(),
   logoImage: z.string().nullable().optional(),
+  logoImageDark: z.string().nullable().optional(),
   openaiApiKey: z.string().nullable().optional(),
   openaiOcrBaseUrl: z.string().max(500).nullable().optional(),
   openaiOcrModel: z.string().max(120).nullable().optional(),
@@ -100,6 +103,11 @@ router.patch("/system/settings", requireAuth, requireRole("superuser"), async (r
     res.status(400).json({ error: logoErr });
     return;
   }
+  const logoDarkErr = validateImageDataUrl(data.logoImageDark, "logoImageDark");
+  if (logoDarkErr) {
+    res.status(400).json({ error: logoDarkErr });
+    return;
+  }
 
   const trimOrNull = (v: string | null | undefined) =>
     v === undefined ? undefined : v === null ? null : v.trim() || null;
@@ -116,6 +124,7 @@ router.patch("/system/settings", requireAuth, requireRole("superuser"), async (r
     patch.companyRegistrationNumber = trimOrNull(data.companyRegistrationNumber);
   }
   if (data.logoImage !== undefined) patch.logoImage = data.logoImage ?? null;
+  if (data.logoImageDark !== undefined) patch.logoImageDark = data.logoImageDark ?? null;
   if (data.openaiApiKey !== undefined) {
     const key = data.openaiApiKey === null ? null : data.openaiApiKey.trim() || null;
     if (key && !key.startsWith("sk-")) {

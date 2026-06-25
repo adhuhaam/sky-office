@@ -7,10 +7,21 @@ import { FloatingTabBar, TAB_BAR_LIFT } from "@/components/FloatingTabBar";
 import { useTheme } from "@/hooks/useTheme";
 import { useAuth } from "@/lib/auth";
 
-const CAN_SEE_MASTER = new Set(["superuser", "admin", "agent", "client", "company", "employee"]);
-const CAN_SEE_EXPENSES = new Set(["superuser", "admin"]);
+/**
+ * Tab visibility by role (matches leoOs_system reference):
+ *
+ *  Tab        superuser  admin  agent  client  company  employee
+ *  Dashboard  ✓          ✓      ✓      ✓       ✓        ✓
+ *  Master     ✓          ✓      ✓      ✓       ✓        –
+ *  Process    ✓          ✓      ✓      –       –        –
+ *  Billing    ✓          ✓      –      ✓       ✓        –
+ *  Salary     ✓          ✓      –      –       –        ✓
+ *  More       ✓          ✓      ✓      ✓       ✓        ✓
+ */
+const CAN_SEE_MASTER = new Set(["superuser", "admin", "agent", "client", "company"]);
 const CAN_SEE_UPLOAD = new Set(["superuser", "admin", "agent"]);
 const CAN_SEE_BILLING = new Set(["superuser", "admin", "client", "company"]);
+const CAN_SEE_SALARY = new Set(["superuser", "admin", "employee"]);
 
 function TabIcon({
   name,
@@ -81,11 +92,11 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="expenses"
+        name="upload"
         options={{
-          title: "Expenses",
-          href: CAN_SEE_EXPENSES.has(role) ? undefined : null,
-          tabBarIcon: ({ color, size }) => <TabIcon name="dollar-sign" color={color} size={size} />,
+          title: "Process",
+          href: CAN_SEE_UPLOAD.has(role) ? undefined : null,
+          tabBarIcon: ({ color, size }) => <TabIcon name="zap" color={color} size={size} />,
         }}
       />
       <Tabs.Screen
@@ -97,11 +108,11 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="upload"
+        name="salary"
         options={{
-          title: "Process",
-          href: CAN_SEE_UPLOAD.has(role) ? undefined : null,
-          tabBarIcon: ({ color, size }) => <TabIcon name="zap" color={color} size={size} />,
+          title: "Salary",
+          href: CAN_SEE_SALARY.has(role) ? undefined : null,
+          tabBarIcon: ({ color, size }) => <TabIcon name="dollar-sign" color={color} size={size} />,
         }}
       />
       <Tabs.Screen

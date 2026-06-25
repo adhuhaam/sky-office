@@ -17,7 +17,6 @@ import {
   ChevronsUpDown,
   Plus as PlusIcon,
 } from "lucide-react";
-import { PageHeader } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -175,30 +174,44 @@ export function PasswordsPage() {
   }, [entries]);
 
   return (
-    <div>
-      <PageHeader
-        icon={KeyRound}
-        title="Password Vault"
-        description="A shared, searchable cabinet for team account credentials"
-        action={
-          <Button size="sm" onClick={() => setAddOpen(true)} data-testid="button-add-password">
-            <Plus className="h-4 w-4" />
-            Add password
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div className="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/5 via-background to-background p-6 md:p-8">
+        <div className="absolute -right-12 -top-12 h-48 w-48 rounded-full bg-primary/10 blur-3xl pointer-events-none" />
+        <div className="relative flex flex-col md:flex-row md:items-center md:justify-between gap-5">
+          <div className="flex items-start gap-4">
+            <div className="hidden sm:flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/20">
+              <KeyRound className="h-7 w-7" />
+            </div>
+            <div>
+              <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Password Vault</h1>
+              <p className="text-muted-foreground mt-1 text-sm md:text-base max-w-xl">
+                A shared, searchable cabinet for every account your team uses — websites, dashboards,
+                mailboxes, anything with a login.
+              </p>
+            </div>
+          </div>
+          <Button
+            size="lg"
+            onClick={() => setAddOpen(true)}
+            data-testid="button-add-password"
+            className="self-start md:self-center shadow-md shadow-primary/20"
+          >
+            <Plus className="h-4 w-4 mr-1.5" /> Add password
           </Button>
-        }
-      />
+        </div>
 
-      <div className="mb-6 grid grid-cols-3 gap-3">
-        <StatTile icon={ShieldCheck} label="Entries" value={entries.length} tint="text-primary" />
-        <StatTile icon={Globe} label="Websites" value={websiteCount} tint="text-sky-600 dark:text-sky-400" />
-        <StatTile icon={Users} label="Owners" value={ownerCount} tint="text-violet-600 dark:text-violet-400" />
+        <div className="relative mt-6 grid grid-cols-3 gap-3">
+          <StatTile icon={ShieldCheck} label="Entries" value={entries.length} tint="text-primary" />
+          <StatTile icon={Globe} label="Websites" value={websiteCount} tint="text-sky-600 dark:text-sky-400" />
+          <StatTile icon={Users} label="Owners" value={ownerCount} tint="text-violet-600 dark:text-violet-400" />
+        </div>
       </div>
 
-      <div className="relative mb-6">
+      <div className="relative">
         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
         <Input
           placeholder="Search by website, owner, or username…"
-          className="pl-10 pr-10 h-11"
+          className="pl-10 pr-10 h-12 text-base shadow-sm"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           data-testid="input-search-passwords"
@@ -216,15 +229,17 @@ export function PasswordsPage() {
       </div>
 
       {search && (
-        <p className="text-xs text-muted-foreground -mt-4 mb-4">
+        <p className="text-xs text-muted-foreground -mt-3">
           Showing <strong className="text-foreground">{filtered.length}</strong> of{" "}
           <strong className="text-foreground">{entries.length}</strong> entries.
         </p>
       )}
 
       {loading ? (
-        <div className="flex justify-center py-20">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        <div className="space-y-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="h-28 bg-muted animate-pulse rounded-xl" />
+          ))}
         </div>
       ) : grouped.length === 0 ? (
         <EmptyState hasEntries={entries.length > 0} onAdd={() => setAddOpen(true)} />
@@ -311,7 +326,7 @@ function StatTile({
   tint: string;
 }) {
   return (
-    <div className="rounded-xl border border-card-border bg-card px-3 py-3 md:px-4 shadow-sm">
+    <div className="rounded-xl border bg-card/60 backdrop-blur px-3 py-3 md:px-4">
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
         <Icon className={`h-3.5 w-3.5 ${tint}`} />
         <span className="font-medium">{label}</span>
@@ -335,7 +350,7 @@ function EmptyState({ hasEntries, onAdd }: { hasEntries: boolean; onAdd: () => v
           <p className="text-sm text-muted-foreground max-w-sm mx-auto">
             {hasEntries
               ? "Try a different search term — websites, owners, and usernames are all searchable."
-              : "Save the first credential to share with the team."}
+              : "Save the first credential to share with the team. Everyone signed in here will see it."}
           </p>
         </div>
         {!hasEntries && (
@@ -374,7 +389,7 @@ function PasswordRow({
 
   return (
     <div
-      className="group relative rounded-xl border border-card-border bg-card hover:border-primary/40 hover:shadow-sm transition-all"
+      className="group relative rounded-xl border bg-card hover:border-primary/40 hover:shadow-sm transition-all"
       data-testid={`row-password-${entry.id}`}
     >
       <div className="flex items-stretch gap-3 p-3 md:p-4">
@@ -694,7 +709,7 @@ function PasswordFormDialog(
                 {mode === "create" ? "Add a new password" : "Edit password"}
               </DialogTitle>
               <DialogDescription className="text-xs mt-0.5">
-                Saved entries are visible to admins and superusers.
+                Saved entries are visible to everyone signed in to LEO OS.
               </DialogDescription>
             </div>
           </div>
@@ -820,7 +835,10 @@ function DeletePasswordDialog({
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction
-            onClick={onConfirm}
+            onClick={(e) => {
+              e.preventDefault();
+              void onConfirm();
+            }}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             data-testid="button-confirm-delete-password"
           >

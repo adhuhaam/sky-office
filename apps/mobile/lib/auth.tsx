@@ -4,6 +4,7 @@ import {
   setAuthTokenGetter,
   useGetAuthStatus,
   useLogin,
+  useRegister,
 } from "@leo/api-client-react";
 import * as SecureStore from "expo-secure-store";
 import React, {
@@ -34,6 +35,7 @@ type AuthContextValue = {
   isAuthed: boolean;
   user: AuthUser | null;
   login: (email: string, password: string) => Promise<void>;
+  register: (email: string, password: string, name: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 };
@@ -83,6 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   });
 
   const loginMutation = useLogin();
+  const registerMutation = useRegister();
 
   useEffect(() => {
     storeGet(TOKEN_KEY)
@@ -113,6 +116,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await refetch();
     },
     [loginMutation, qc, refetch],
+  );
+
+  const register = useCallback(
+    async (email: string, password: string, name: string) => {
+      await registerMutation.mutateAsync({ data: { email, password, name } });
+    },
+    [registerMutation],
   );
 
   const logout = useCallback(async () => {
@@ -175,10 +185,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isAuthed,
       user,
       login,
+      register,
       logout,
       refresh,
     };
-  }, [tokenReady, authLoading, forceLoggedOut, data, login, logout, refresh]);
+  }, [tokenReady, authLoading, forceLoggedOut, data, login, register, logout, refresh]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

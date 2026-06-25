@@ -2,7 +2,7 @@ import { Router, type IRouter } from "express";
 import multer from "multer";
 import { eq, desc, isNull, and, type SQL } from "drizzle-orm";
 import { z } from "zod";
-import { db, passportsTable, clientsTable, companiesTable } from "@leo/db";
+import { db, passportsTable, clientsTable, companiesTable, loaTable } from "@leo/db";
 import { extractPassportData } from "../lib/ocr.js";
 import { requireRole } from "../middleware/require-auth.js";
 import { fromPath } from "pdf2pic";
@@ -40,6 +40,7 @@ const UpdatePassportBody = z.object({
   clientSalary: z.string().nullable().optional(),
   agentRate: z.string().nullable().optional(),
   employeeType: z.enum(["casual", "recruitment", "organization_employed"]).optional(),
+  submitted: z.boolean().optional(),
 });
 
 async function preprocessImageBuffer(
@@ -403,6 +404,43 @@ router.patch("/passports/:id", async (req, res): Promise<void> => {
   if (!passport) {
     res.status(404).json({ error: "Passport not found" });
     return;
+  }
+
+  if ("companyId" in parsed.data) {
+    const companyId = parsed.data.companyId;
+    if (companyId != null) {
+      const [company] = await db
+        .select()
+        .from(companiesTable)
+        .where(eq(companiesTable.id, companyId));
+      if (company) {
+        await db
+          .update(loaTable)
+          .set({
+            companyId: company.id,
+            companyName: company.name,
+            companyAddress: company.address ?? null,
+            companyEmail: company.email ?? null,
+            companyPhone: company.phone ?? null,
+            companyCountry: company.country ?? null,
+            companyRegistrationNumber: company.registrationNumber ?? null,
+          })
+          .where(eq(loaTable.passportId, id));
+      }
+    } else {
+      await db
+        .update(loaTable)
+        .set({
+          companyId: null,
+          companyName: null,
+          companyAddress: null,
+          companyEmail: null,
+          companyPhone: null,
+          companyCountry: null,
+          companyRegistrationNumber: null,
+        })
+        .where(eq(loaTable.passportId, id));
+    }
   }
 
   res.json(passport);

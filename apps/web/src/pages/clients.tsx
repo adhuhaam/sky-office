@@ -1,12 +1,22 @@
-import { useCallback, useEffect, useState } from "react";
-import { Building, Eye, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Building,
+  Plus,
+  Search,
+  MoreHorizontal,
+  Pencil,
+  Trash2,
+  Loader2,
+  Mail,
+  Phone,
+  Eye,
+} from "lucide-react";
 import { ClientDetailDialog } from "@/components/client-detail-dialog";
-import { PageHeader } from "@/components/page-header";
-import { DataTableCard } from "@/components/data-table-card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -24,6 +34,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -33,177 +51,459 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch, type Client, ApiError } from "@/lib/api";
-import { useHasRole } from "@/lib/auth";
 
-const emptyForm = { name: "", contactPerson: "", phone: "", email: "", address: "", tin: "", notes: "" };
+interface ClientFormState {
+  name: string;
+  contactPerson: string;
+  phone: string;
+  email: string;
+  address: string;
+  tin: string;
+  notes: string;
+}
+
+const EMPTY_FORM: ClientFormState = {
+  name: "",
+  contactPerson: "",
+  phone: "",
+  email: "",
+  address: "",
+  tin: "",
+  notes: "",
+};
+
+function clientToForm(c: Client): ClientFormState {
+  return {
+    name: c.name,
+    contactPerson: c.contactPerson ?? "",
+    phone: c.phone ?? "",
+    email: c.email ?? "",
+    address: c.address ?? "",
+    tin: c.tin ?? "",
+    notes: c.notes ?? "",
+  };
+}
 
 export function ClientsPage() {
-  const isAdmin = useHasRole("admin", "superuser");
   const { toast } = useToast();
-  const [rows, setRows] = useState<Client[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
   const [viewClient, setViewClient] = useState<Client | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<Client | null>(null);
-  const [form, setForm] = useState(emptyForm);
-  const [saving, setSaving] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<number | null>(null);
+  const [editClient, setEditClient] = useState<Client | null>(null);
+  const [deleteClient, setDeleteClient] = useState<Client | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setRows(await apiFetch<Client[]>(`/clients${search ? `?search=${encodeURIComponent(search)}` : ""}`));
+      const rows = await apiFetch<Client[]>("/clients");
+      setClients(rows);
     } catch (err) {
-      toast({ title: "Failed to load", description: err instanceof ApiError ? err.message : "", variant: "destructive" });
+      toast({
+        title: "Failed to load clients",
+        description: err instanceof ApiError ? err.message : "",
+        variant: "destructive",
+      });
     } finally {
       setLoading(false);
     }
-  }, [search, toast]);
+  }, [toast]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  function openCreate() { setEditing(null); setForm(emptyForm); setDialogOpen(true); }
-  function openEdit(c: Client) {
-    setEditing(c);
-    setForm({ name: c.name, contactPerson: c.contactPerson ?? "", phone: c.phone ?? "", email: c.email ?? "", address: c.address ?? "", tin: c.tin ?? "", notes: c.notes ?? "" });
-    setDialogOpen(true);
-  }
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const body = { ...form, name: form.name.trim(), contactPerson: form.contactPerson || null, phone: form.phone || null, email: form.email || null, address: form.address || null, tin: form.tin || null, notes: form.notes || null };
-      if (editing) await apiFetch(`/clients/${editing.id}`, { method: "PATCH", body: JSON.stringify(body) });
-      else await apiFetch("/clients", { method: "POST", body: JSON.stringify(body) });
-      toast({ title: editing ? "Client updated" : "Client created" });
-      setDialogOpen(false);
-      load();
-    } catch (err) {
-      toast({ title: "Save failed", description: err instanceof ApiError ? err.message : "", variant: "destructive" });
-    } finally { setSaving(false); }
-  }
-
-  async function remove(id: number) {
-    try {
-      await apiFetch(`/clients/${id}`, { method: "DELETE" });
-      toast({ title: "Client deleted" });
-      load();
-    } catch (err) {
-      toast({ title: "Delete failed", description: err instanceof ApiError ? err.message : "", variant: "destructive" });
-    } finally {
-      setPendingDelete(null);
-    }
-  }
+  const filtered = useMemo(() => {
+    if (!search.trim()) return clients;
+    const q = search.toLowerCase();
+    return clients.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.contactPerson?.toLowerCase().includes(q) ||
+        c.email?.toLowerCase().includes(q) ||
+        c.phone?.toLowerCase().includes(q),
+    );
+  }, [clients, search]);
 
   return (
-    <div>
-      <PageHeader icon={Building} title="Clients" description="Manage client accounts and billing contacts"
-        action={isAdmin && <Button size="sm" onClick={openCreate}><Plus className="h-4 w-4" />Add client</Button>} />
-      <Input placeholder="Search clients…" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-sm mb-4" />
-      <DataTableCard loading={loading} empty={!loading && rows.length === 0} emptyMessage="No clients found">
-        <Table>
-          <TableHeader>
-            <TableRow className="bg-muted/40 hover:bg-muted/40">
-              <TableHead className="px-4 uppercase text-[11px] tracking-wider">Name</TableHead>
-              <TableHead className="px-4 uppercase text-[11px] tracking-wider">Contact</TableHead>
-              <TableHead className="px-4 uppercase text-[11px] tracking-wider">Email</TableHead>
-              <TableHead className="px-4 uppercase text-[11px] tracking-wider">TIN</TableHead>
-              <TableHead className="px-4 text-right uppercase text-[11px] tracking-wider">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((c) => (
-              <TableRow key={c.id}>
-                <TableCell className="px-4 font-medium">{c.name}</TableCell>
-                <TableCell className="px-4 text-muted-foreground">{c.contactPerson ?? "—"}</TableCell>
-                <TableCell className="px-4 text-muted-foreground">{c.email ?? "—"}</TableCell>
-                <TableCell className="px-4 text-muted-foreground">{c.tin ?? "—"}</TableCell>
-                <TableCell className="px-4 text-right">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon">
-                        <MoreHorizontal className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                      <DropdownMenuItem onClick={() => setViewClient(c)}>
-                        <Eye className="mr-2 h-4 w-4" />
-                        View details
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={() => openEdit(c)}>
-                        <Pencil className="mr-2 h-4 w-4" />
-                        Edit
-                      </DropdownMenuItem>
-                      {isAdmin && (
-                        <DropdownMenuItem
-                          className="text-destructive focus:text-destructive"
-                          onClick={() => setPendingDelete(c.id)}
-                        >
-                          <Trash2 className="mr-2 h-4 w-4" />
-                          Delete
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </DataTableCard>
+    <div className="max-w-7xl mx-auto space-y-6">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2">
+            <Building className="h-6 w-6 text-primary" />
+            Clients
+          </h1>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Companies and sites where candidates get placed. Use the &ldquo;Allocation&rdquo; field
+            on a candidate to link them here.
+          </p>
+        </div>
+        <Button onClick={() => setAddOpen(true)}>
+          <Plus className="h-4 w-4 mr-1" /> Add client
+        </Button>
+      </div>
+
+      <Card>
+        <CardHeader className="py-4 border-b">
+          <div className="flex items-center justify-between gap-3">
+            <div className="relative w-full md:w-96">
+              <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search by name, contact, email, phone..."
+                className="pl-8"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <span className="text-sm text-muted-foreground whitespace-nowrap">
+              <strong className="text-foreground">{filtered.length}</strong> of{" "}
+              <strong className="text-foreground">{clients.length}</strong>
+            </span>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead className="hidden md:table-cell">Contact Person</TableHead>
+                  <TableHead className="hidden lg:table-cell">Email</TableHead>
+                  <TableHead className="hidden lg:table-cell">Phone</TableHead>
+                  <TableHead className="hidden xl:table-cell">TIN</TableHead>
+                  <TableHead className="w-[60px]"></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {loading ? (
+                  Array.from({ length: 4 }).map((_, i) => (
+                    <TableRow key={i}>
+                      {Array.from({ length: 6 }).map((__, j) => (
+                        <TableCell key={j}>
+                          <div className="h-5 w-24 bg-muted animate-pulse rounded" />
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))
+                ) : filtered.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="h-32 text-center text-muted-foreground">
+                      {clients.length === 0
+                        ? "No clients yet — click Add client to create your first one."
+                        : "No clients match your search."}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filtered.map((c) => (
+                    <TableRow key={c.id}>
+                      <TableCell className="font-medium">{c.name}</TableCell>
+                      <TableCell className="hidden md:table-cell text-sm">
+                        {c.contactPerson || <span className="text-muted-foreground">—</span>}
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell text-xs text-muted-foreground">
+                        {c.email ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Mail className="h-3 w-3" />
+                            {c.email}
+                          </span>
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell text-xs text-muted-foreground">
+                        {c.phone ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Phone className="h-3 w-3" />
+                            {c.phone}
+                          </span>
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
+                      <TableCell className="hidden xl:table-cell text-xs text-muted-foreground font-mono">
+                        {c.tin || <span className="font-sans">—</span>}
+                      </TableCell>
+                      <TableCell>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" className="h-8 w-8 p-0">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                            <DropdownMenuItem onClick={() => setViewClient(c)}>
+                              <Eye className="mr-2 h-4 w-4" />
+                              View details
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onClick={() => setEditClient(c)}>
+                              <Pencil className="mr-2 h-4 w-4" />
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onClick={() => setDeleteClient(c)}
+                            >
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+
       {viewClient && (
         <ClientDetailDialog
           client={viewClient}
           open={!!viewClient}
-          onOpenChange={(open) => !open && setViewClient(null)}
+          onOpenChange={(o) => !o && setViewClient(null)}
         />
       )}
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>{editing ? "Edit client" : "Add client"}</DialogTitle></DialogHeader>
-          <form onSubmit={save} className="space-y-3">
-            <div><Label>Name *</Label><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></div>
-            <div><Label>Contact person</Label><Input value={form.contactPerson} onChange={(e) => setForm({ ...form, contactPerson: e.target.value })} /></div>
-            <div className="grid grid-cols-2 gap-3">
-              <div><Label>Email</Label><Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
-              <div><Label>Phone</Label><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
-            </div>
-            <div><Label>Address</Label><Textarea value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} rows={2} /></div>
-            <div><Label>TIN</Label><Input value={form.tin} onChange={(e) => setForm({ ...form, tin: e.target.value })} /></div>
-            <div><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} /></div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={saving}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      <AlertDialog open={pendingDelete !== null} onOpenChange={(open) => { if (!open) setPendingDelete(null); }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete client?</AlertDialogTitle>
-            <AlertDialogDescription>This will permanently delete the client record.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={() => pendingDelete !== null && remove(pendingDelete)}
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ClientFormDialog mode="create" open={addOpen} onOpenChange={setAddOpen} onSaved={load} />
+      {editClient && (
+        <ClientFormDialog
+          mode="edit"
+          client={editClient}
+          open={!!editClient}
+          onOpenChange={(o) => !o && setEditClient(null)}
+          onSaved={load}
+        />
+      )}
+      {deleteClient && (
+        <DeleteClientDialog
+          client={deleteClient}
+          open={!!deleteClient}
+          onOpenChange={(o) => !o && setDeleteClient(null)}
+          onDeleted={load}
+        />
+      )}
     </div>
+  );
+}
+
+function ClientFormDialog(
+  props:
+    | {
+        mode: "create";
+        open: boolean;
+        onOpenChange: (o: boolean) => void;
+        onSaved: () => Promise<void>;
+      }
+    | {
+        mode: "edit";
+        client: Client;
+        open: boolean;
+        onOpenChange: (o: boolean) => void;
+        onSaved: () => Promise<void>;
+      },
+) {
+  const { mode, open, onOpenChange, onSaved } = props;
+  const { toast } = useToast();
+  const [form, setForm] = useState<ClientFormState>(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    if (mode === "edit") {
+      setForm(clientToForm(props.client));
+    } else {
+      setForm(EMPTY_FORM);
+    }
+  }, [open, mode, mode === "edit" ? props.client.id : 0]);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const name = form.name.trim();
+    if (!name) {
+      toast({ title: "Name is required", variant: "destructive" });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      if (mode === "create") {
+        const body: Record<string, string> = { name };
+        (["contactPerson", "phone", "email", "address", "tin", "notes"] as const).forEach((k) => {
+          const v = form[k].trim();
+          if (v) body[k] = v;
+        });
+        await apiFetch("/clients", { method: "POST", body: JSON.stringify(body) });
+        toast({ title: "Client added" });
+      } else {
+        const body: Record<string, string | null> = { name };
+        (["contactPerson", "phone", "email", "address", "tin", "notes"] as const).forEach((k) => {
+          const v = form[k].trim();
+          body[k] = v === "" ? null : v;
+        });
+        await apiFetch(`/clients/${props.client.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        });
+        toast({ title: "Client updated" });
+      }
+      onOpenChange(false);
+      await onSaved();
+    } catch (err) {
+      toast({
+        title: mode === "create" ? "Failed to add client" : "Failed to update",
+        description: err instanceof ApiError ? err.message : "",
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[560px]">
+        <DialogHeader>
+          <DialogTitle>{mode === "create" ? "Add client" : "Edit client"}</DialogTitle>
+          <DialogDescription>
+            Clients are the companies, sites, or sponsors a candidate is allocated to.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5 col-span-2">
+              <Label>Name *</Label>
+              <Input
+                value={form.name}
+                onChange={(e) => setForm((s) => ({ ...s, name: e.target.value }))}
+                autoFocus
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Contact person</Label>
+              <Input
+                value={form.contactPerson}
+                onChange={(e) => setForm((s) => ({ ...s, contactPerson: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Phone</Label>
+              <Input
+                value={form.phone}
+                onChange={(e) => setForm((s) => ({ ...s, phone: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1.5 col-span-2">
+              <Label>Email</Label>
+              <Input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm((s) => ({ ...s, email: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1.5 col-span-2">
+              <Label>Address</Label>
+              <Input
+                value={form.address}
+                onChange={(e) => setForm((s) => ({ ...s, address: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1.5 col-span-2">
+              <Label>TIN (Tax Identification Number)</Label>
+              <Input
+                placeholder="e.g. 1009905GST001"
+                value={form.tin}
+                onChange={(e) => setForm((s) => ({ ...s, tin: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1.5 col-span-2">
+              <Label>Notes</Label>
+              <Textarea
+                rows={3}
+                value={form.notes}
+                onChange={(e) => setForm((s) => ({ ...s, notes: e.target.value }))}
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {mode === "create" ? "Add client" : "Save changes"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DeleteClientDialog({
+  client,
+  open,
+  onOpenChange,
+  onDeleted,
+}: {
+  client: Client;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  onDeleted: () => Promise<void>;
+}) {
+  const { toast } = useToast();
+  const [deleting, setDeleting] = useState(false);
+
+  async function onConfirm() {
+    setDeleting(true);
+    try {
+      await apiFetch(`/clients/${client.id}`, { method: "DELETE" });
+      toast({ title: `${client.name} deleted` });
+      onOpenChange(false);
+      await onDeleted();
+    } catch (err) {
+      toast({
+        title: "Failed to delete",
+        description: err instanceof ApiError ? err.message : "",
+        variant: "destructive",
+      });
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete &ldquo;{client.name}&rdquo;?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Any candidate currently allocated to this client will be unlinked (their other details
+            are kept). This can&apos;t be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={(e) => {
+              e.preventDefault();
+              void onConfirm();
+            }}
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            disabled={deleting}
+          >
+            {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Delete"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

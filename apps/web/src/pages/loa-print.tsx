@@ -4,6 +4,7 @@ import { ArrowLeft, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch, type LoaEntry, ApiError } from "@/lib/api";
+import { BrandImage } from "@/components/brand-image";
 
 function formatDate(v: string | null | undefined): string {
   if (!v) return "—";
@@ -141,6 +142,8 @@ export function LoaPrintPage() {
           max-height: 52pt !important;
           object-fit: contain !important;
           object-position: center !important;
+          background: transparent !important;
+          background-color: transparent !important;
         }
         .print-title {
           margin: 5pt 0 !important;
@@ -168,6 +171,8 @@ export function LoaPrintPage() {
         .print-signature img {
           max-height: 28pt !important;
           max-width: 120pt !important;
+          background: transparent !important;
+          background-color: transparent !important;
         }
       }
     `;
@@ -229,10 +234,10 @@ export function LoaPrintPage() {
         <div className="print-page px-4 py-6 sm:p-12 text-[11.5px] leading-relaxed font-sans">
           {letterheadImage ? (
             <div className="print-letterhead flex justify-center mb-4">
-              <img
+              <BrandImage
                 src={letterheadImage}
                 alt={companyName}
-                className="max-h-28 w-full max-w-full object-contain"
+                className="max-h-28 w-full max-w-full"
               />
             </div>
           ) : (
@@ -320,10 +325,10 @@ export function LoaPrintPage() {
 
           <div className="print-signature mt-8">
             {signatureImage ? (
-              <img
+              <BrandImage
                 src={signatureImage}
                 alt="Signature"
-                className="max-h-16 max-w-[180px] object-contain mb-1"
+                className="max-h-16 max-w-[180px] mb-1"
               />
             ) : (
               <div className="border-b border-slate-400 w-48 mb-1 h-8" />

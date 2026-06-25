@@ -1,5 +1,6 @@
 import { Router, type IRouter, type Response } from "express";
 import { eq, desc, and } from "drizzle-orm";
+import PDFDocument from "pdfkit";
 import { z } from "zod";
 import { db, loaTable, passportsTable, companiesTable } from "@leo/db";
 import { requireRole } from "../middleware/require-auth.js";
@@ -255,6 +256,231 @@ router.delete("/loa/:id", requireRole("superuser", "admin", "company"), async (r
     return;
   }
   res.sendStatus(204);
+});
+
+router.get("/loa/:id/pdf", async (req, res): Promise<void> => {
+  const id = Number(req.params["id"]);
+  if (!id || Number.isNaN(id)) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+
+  const [loa] = await db.select().from(loaTable).where(eq(loaTable.id, id));
+  if (!loa) {
+    res.status(404).json({ error: "LOA not found" });
+    return;
+  }
+
+  const pdfRole = req.session?.role;
+  const pdfLinkedId = req.session?.linkedEntityId;
+  if (pdfRole === "superuser" || pdfRole === "admin") {
+    // unrestricted
+  } else if (pdfRole === "company") {
+    const eid = Number(pdfLinkedId);
+    if (!pdfLinkedId || Number.isNaN(eid) || loa.companyId !== eid) {
+      loaAccessDenied(res);
+      return;
+    }
+  } else {
+    loaAccessDenied(res);
+    return;
+  }
+
+  let letterheadImage: string | null = null;
+  let signatureImage: string | null = null;
+  if (loa.companyId != null) {
+    const [company] = await db
+      .select()
+      .from(companiesTable)
+      .where(eq(companiesTable.id, loa.companyId));
+    if (company) {
+      letterheadImage = company.letterheadImage ?? null;
+      signatureImage = company.signatureImage ?? null;
+    }
+  }
+
+  const decodeDataUrl = (dataUrl: string | null): Buffer | null => {
+    if (!dataUrl) return null;
+    const m = dataUrl.match(/^data:image\/(png|jpe?g);base64,(.+)$/i);
+    if (!m?.[2]) return null;
+    try {
+      return Buffer.from(m[2], "base64");
+    } catch {
+      return null;
+    }
+  };
+  const letterheadBuf = decodeDataUrl(letterheadImage);
+  const signatureBuf = decodeDataUrl(signatureImage);
+
+  const M = 30;
+  const doc = new PDFDocument({
+    size: "A4",
+    margins: { top: M, bottom: M, left: M, right: M },
+    info: { Title: "Letter of Appointment" },
+  });
+
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="LOA-${loa.candidateName?.replace(/\s+/g, "-") ?? id}.pdf"`,
+  );
+  doc.pipe(res);
+
+  const pageW = doc.page.width - M * 2;
+
+  const rule = (color = "#CBD5E1", w = 0.4) => {
+    doc
+      .moveTo(M, doc.y)
+      .lineTo(M + pageW, doc.y)
+      .strokeColor(color)
+      .lineWidth(w)
+      .stroke()
+      .strokeColor("#000000")
+      .lineWidth(1);
+  };
+
+  const fmtDate = (v: string | null | undefined) => {
+    const s = (v ?? "").trim();
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : s || "—";
+  };
+
+  const sectionHeader = (label: string) => {
+    doc.font("Helvetica-Bold").fontSize(10).fillColor("#0f172a").text(label, { lineGap: 1 });
+    rule("#CBD5E1", 0.4);
+    doc.moveDown(0.2);
+  };
+
+  const field = (label: string, value: string | null | undefined) => {
+    const val = (value ?? "").trim() || "—";
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(9)
+      .fillColor("#1e293b")
+      .text(`${label}: `, { continued: true, lineGap: 1 })
+      .font("Helvetica")
+      .fillColor("#334155")
+      .text(val, { lineGap: 1 });
+    doc.fillColor("#000000");
+  };
+
+  const gap = () => doc.moveDown(0.12);
+  const sectionGap = () => doc.moveDown(0.7);
+
+  if (letterheadBuf) {
+    try {
+      doc.image(letterheadBuf, M, M, { fit: [pageW, 66] });
+      doc.y = M + 66;
+    } catch (err) {
+      req.log.warn({ err }, "Failed to embed company letterhead — skipping");
+    }
+  }
+
+  rule("#CBD5E1", 0.5);
+  doc.moveDown(0.5);
+
+  const tY = doc.y;
+  rule("#94A3B8", 0.5);
+  doc
+    .font("Helvetica-Bold")
+    .fontSize(12)
+    .fillColor("#0f172a")
+    .text("LETTER OF APPOINTMENT", M, tY + 5, { align: "center", width: pageW });
+  doc.moveDown(0.25);
+  rule("#94A3B8", 0.5);
+  doc.moveDown(0.7);
+  doc.fillColor("#000000");
+
+  sectionHeader("1. Details of Employer;");
+  field("Name", loa.companyName);
+  gap();
+  field("Address", loa.companyAddress);
+  gap();
+  field("Contact Details / Email address", loa.companyEmail);
+  gap();
+  field("Phone Number", loa.companyPhone);
+  gap();
+  field("Country of origin", loa.companyCountry);
+  gap();
+  field("Registration Number / ID Card", loa.companyRegistrationNumber);
+  sectionGap();
+
+  sectionHeader("2. Details of Employee;");
+  field("Name", loa.candidateName);
+  gap();
+  field("Permanent Address", loa.candidateAddress);
+  gap();
+  field("Nationality", loa.candidateNationality);
+  gap();
+  field("Date of Birth", fmtDate(loa.candidateDateOfBirth));
+  gap();
+  field("Passport Number", loa.candidatePassportNumber);
+  gap();
+  field("Emergency Contact Details (name and contact number)", loa.candidateEmergencyContact);
+  sectionGap();
+
+  sectionHeader("4. Details of Employment;");
+  field("Job Title / Occupation", loa.jobTitle);
+  gap();
+  field("Work Type", loa.workType);
+  gap();
+  field("Basic Salary (USD)", loa.basicSalary);
+  gap();
+  field("Date of Salary payment", loa.salaryPaymentDate?.trim() || "End of each month");
+  gap();
+  field("Work site", loa.workSite);
+  gap();
+  field("Date of Commence", loa.dateOfCommence?.trim() || "Date of Arrival");
+  gap();
+  field(
+    "Job Description",
+    loa.jobDescription?.trim() || "Job Description will be given the time of signing the contract",
+  );
+  gap();
+  field("Working Hours", loa.workingHours?.trim() || "09:00 to 17:00 Saturday to Sunday");
+  gap();
+  field("Work Status (Permanent / Contract)", loa.workStatus?.trim() || "Contract based");
+  gap();
+  field(
+    "Contract Duration (if Contracted employee)",
+    loa.contractDuration?.trim() || "Contract will be for 2 years, Probation period is 3 months",
+  );
+  sectionGap();
+
+  sectionHeader("Details of Signatory;");
+  field("Name", loa.signatoryName);
+  gap();
+  field("Designation", loa.signatoryDesignation);
+  doc.moveDown(0.7);
+
+  if (signatureBuf) {
+    try {
+      const sigY = doc.y;
+      doc.image(signatureBuf, M, sigY, { fit: [110, 36] });
+      doc.y = sigY + 38;
+    } catch (err) {
+      req.log.warn({ err }, "Failed to embed company signature — skipping");
+      doc.moveDown(1.5);
+    }
+  } else {
+    doc
+      .moveTo(M, doc.y + 18)
+      .lineTo(M + 130, doc.y + 18)
+      .strokeColor("#94A3B8")
+      .lineWidth(0.5)
+      .stroke()
+      .strokeColor("#000000")
+      .lineWidth(1);
+    doc.moveDown(1.6);
+  }
+
+  doc.font("Helvetica-Bold").fontSize(9).fillColor("#0f172a").text(loa.signatoryName ?? "");
+  doc.font("Helvetica").fontSize(9).fillColor("#334155").text(loa.signatoryDesignation ?? "");
+  doc.moveDown(0.3);
+  field("Date", fmtDate(loa.signatureDate));
+  doc.fillColor("#000000");
+
+  doc.end();
 });
 
 export default router;

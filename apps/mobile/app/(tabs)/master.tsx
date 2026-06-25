@@ -1,20 +1,12 @@
 import { Feather } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import type { Passport } from "@leo/api-client-react";
 import {
-  getListClientsQueryKey,
-  getListCompaniesQueryKey,
   getListPassportsQueryKey,
-  getGetXpatWorkPermitQueryKey,
   useDeletePassport,
-  useGetXpatWorkPermit,
-  useListClients,
-  useListCompanies,
   useListPassports,
-  useUpdatePassport,
 } from "@leo/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -32,14 +24,10 @@ import Swipeable from "react-native-gesture-handler/Swipeable";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "@/components/ui/Button";
-import { Field, Input } from "@/components/ui/Input";
-import { AuthenticatedApiImage } from "@/components/AuthenticatedApiImage";
-import { KeyboardSheet } from "@/components/KeyboardAvoid";
 import { useTheme } from "@/hooks/useTheme";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
 import { useAuth } from "@/lib/auth";
 import { pageLayoutStyles } from "@/lib/page-layout-styles";
-import { buildXpatCardUrl, buildXpatPhotoUrl, parseXpatPhotoParams } from "@/lib/xpat";
 
 const STATUS_LABELS: Record<string, string> = {
   processing: "Processing",
@@ -230,249 +218,6 @@ function CandidateAvatar({ name, status }: { name: string | null | undefined; st
         {getInitials(name)}
       </Text>
     </View>
-  );
-}
-
-function DetailField({ label, value }: { label: string; value?: string | null }) {
-  const theme = useTheme();
-  return (
-    <View style={[styles.detailField, { backgroundColor: theme.colors.muted, borderColor: theme.colors.border }]}>
-      <Text style={[styles.detailLabel, { color: theme.colors.mutedForeground, fontFamily: theme.fonts.sans }]}>{label}</Text>
-      <Text style={[styles.detailValue, { color: theme.colors.foreground, fontFamily: theme.fonts.sansMedium }]}>
-        {value?.trim() || "—"}
-      </Text>
-    </View>
-  );
-}
-
-function formatXpatDate(value: string | null | undefined): string {
-  if (!value?.trim()) return "—";
-  const iso = value.includes("T") ? value.split("T")[0] : value;
-  return formatShortDate(iso);
-}
-
-function formatXpatValid(value: string | null | undefined): string {
-  if (!value?.trim()) return "—";
-  const normalized = value.trim().toLowerCase();
-  if (normalized === "true" || normalized === "yes" || normalized === "1") return "Valid";
-  if (normalized === "false" || normalized === "no" || normalized === "0") return "Invalid";
-  return value;
-}
-
-function XpatDetailSection({
-  visible,
-  workPermitNumber,
-  passportNumber,
-}: {
-  visible: boolean;
-  workPermitNumber: string;
-  passportNumber: string;
-}) {
-  const theme = useTheme();
-  const canFetch = Boolean(workPermitNumber && passportNumber);
-
-  const xpatQuery = useGetXpatWorkPermit(
-    { workPermitNumber, passportNumber },
-    {
-      query: {
-        queryKey: getGetXpatWorkPermitQueryKey({ workPermitNumber, passportNumber }),
-        enabled: visible && canFetch,
-        staleTime: 15 * 60 * 1000,
-        retry: 1,
-      },
-    },
-  );
-
-  if (!workPermitNumber) return null;
-
-  const xpat = xpatQuery.data;
-  const photoParams = xpat ? parseXpatPhotoParams(xpat.photoUrl) : null;
-
-  return (
-    <View style={[styles.xpatSection, { borderColor: theme.colors.border, backgroundColor: theme.colors.card }]}>
-      <View style={styles.xpatSectionHead}>
-        <Feather name="shield" size={14} color={theme.colors.primary} />
-        <Text style={[styles.xpatSectionTitle, { color: theme.colors.foreground, fontFamily: theme.fonts.sansSemibold }]}>
-          Xpat work permit
-        </Text>
-      </View>
-
-      {!passportNumber ? (
-        <Text style={[styles.xpatHint, { color: theme.colors.mutedForeground, fontFamily: theme.fonts.sans }]}>
-          Add a passport number to load official work permit data from Xpat.
-        </Text>
-      ) : null}
-
-      {canFetch && xpatQuery.isLoading ? (
-        <ActivityIndicator color={theme.colors.primary} style={styles.xpatLoader} />
-      ) : null}
-
-      {canFetch && xpatQuery.isError ? (
-        <View style={[styles.xpatError, { backgroundColor: "#fff1f2", borderColor: "#fecdd3" }]}>
-          <Feather name="alert-circle" size={14} color="#be123c" />
-          <Text style={[styles.xpatErrorText, { color: "#be123c", fontFamily: theme.fonts.sans }]}>
-            Could not load Xpat data. Check the work permit and passport numbers.
-          </Text>
-        </View>
-      ) : null}
-
-      {canFetch && xpat ? (
-        <>
-          {photoParams ? (
-            <AuthenticatedApiImage
-              path={buildXpatPhotoUrl(photoParams.photoId, photoParams.serviceId)}
-              style={styles.xpatPhoto}
-              contentFit="cover"
-              loadingHeight={180}
-            />
-          ) : null}
-
-          <View style={styles.detailGrid}>
-            <DetailField label="Full name" value={xpat.fullName} />
-            <DetailField label="First name" value={xpat.firstName} />
-            <DetailField label="Middle name" value={xpat.middleName} />
-            <DetailField label="Last name" value={xpat.lastName} />
-            <DetailField label="Gender" value={xpat.gender} />
-            <DetailField label="Date of birth" value={formatXpatDate(xpat.dateOfBirth)} />
-            <DetailField label="Nationality" value={xpat.nationality} />
-            <DetailField label="Country code" value={xpat.isoAlpha3CountryCode} />
-            <DetailField label="Contact" value={xpat.contactNumber} />
-            <DetailField label="Occupation" value={xpat.occupationName} />
-            <DetailField label="Permit status" value={xpat.workPermitStateName} />
-            <DetailField label="Valid" value={formatXpatValid(xpat.isValid)} />
-            <DetailField label="Issued" value={formatXpatDate(xpat.workPermitIssuedDate)} />
-            <DetailField label="Expires" value={formatXpatDate(xpat.workPermitExpiry)} />
-            <DetailField label="Employer" value={xpat.employerName} />
-            <DetailField label="Employer no." value={xpat.employerNumber} />
-            <DetailField label="Employer contact" value={xpat.employerContactNumber} />
-          </View>
-
-          <View style={styles.xpatCardBlock}>
-            <Text style={[styles.xpatCardLabel, { color: theme.colors.mutedForeground, fontFamily: theme.fonts.sans }]}>
-              Work permit card
-            </Text>
-            <AuthenticatedApiImage
-              path={buildXpatCardUrl(workPermitNumber, passportNumber)}
-              style={styles.xpatCard}
-              contentFit="contain"
-              loadingHeight={200}
-            />
-          </View>
-        </>
-      ) : null}
-    </View>
-  );
-}
-
-function CandidateDetailSheet({
-  visible,
-  passport,
-  onClose,
-  onEdit,
-}: {
-  visible: boolean;
-  passport: Passport | null;
-  onClose: () => void;
-  onEdit: () => void;
-}) {
-  const theme = useTheme();
-  if (!passport) return null;
-
-  const colors = statusColors(passport.status);
-  const expiryState = getExpiryState(passport.dateOfExpiry);
-  const workPermitNumber = passport.workPermitNumber?.trim() ?? "";
-  const passportNumber = passport.passportNumber?.trim() ?? "";
-
-  return (
-    <KeyboardSheet
-      visible={visible}
-      onClose={onClose}
-      title="Candidate profile"
-      footer={
-        <>
-          <Button variant="outline" onPress={onClose} style={styles.footerBtn}>
-            Close
-          </Button>
-          <Button onPress={onEdit} style={styles.footerBtn}>
-            Edit
-          </Button>
-        </>
-      }
-    >
-      <View style={[styles.detailHero, { borderColor: theme.colors.border }]}>
-        <LinearGradient colors={[colors.bg, theme.colors.card]} style={styles.detailHeroGradient}>
-          <CandidateAvatar name={passport.fullName} status={passport.status} />
-          <View style={styles.detailHeroText}>
-            <Text style={[styles.detailHeroName, { color: theme.colors.foreground, fontFamily: theme.fonts.sansBold }]}>
-              {passport.fullName?.trim() || "Unnamed candidate"}
-            </Text>
-            <Text style={[styles.detailHeroSub, { color: theme.colors.mutedForeground, fontFamily: theme.fonts.mono }]}>
-              {passport.passportNumber ?? "No passport #"}
-            </Text>
-          </View>
-          <StatusBadge status={passport.status} />
-        </LinearGradient>
-      </View>
-
-      {expiryState === "expired" || expiryState === "soon" ? (
-        <View
-          style={[
-            styles.detailAlert,
-            {
-              backgroundColor: expiryState === "expired" ? "#fff1f2" : "#fffbeb",
-              borderColor: expiryState === "expired" ? "#fecdd3" : "#fde68a",
-            },
-          ]}
-        >
-          <Feather name="alert-triangle" size={16} color={expiryState === "expired" ? "#be123c" : "#b45309"} />
-          <Text style={[styles.detailAlertText, { color: expiryState === "expired" ? "#be123c" : "#b45309", fontFamily: theme.fonts.sansMedium }]}>
-            Passport {expiryState === "expired" ? "expired" : "expires soon"} — {formatShortDate(passport.dateOfExpiry)}
-          </Text>
-        </View>
-      ) : null}
-
-      <View style={styles.detailGrid}>
-        <DetailField label="Nationality" value={passport.nationality ? capitalize(passport.nationality) : null} />
-        <DetailField label="Date of birth" value={formatShortDate(passport.dateOfBirth)} />
-        <DetailField label="Issue date" value={formatShortDate(passport.dateOfIssue)} />
-        <DetailField label="Expiry date" value={formatShortDate(passport.dateOfExpiry)} />
-        <DetailField label="Work permit" value={passport.workPermitNumber} />
-        <DetailField label="Agent" value={passport.agent} />
-      </View>
-
-      <View style={[styles.detailAllocation, { backgroundColor: theme.colors.muted, borderColor: theme.colors.border }]}>
-        <View style={styles.detailAllocationRow}>
-          <Feather name="briefcase" size={14} color={theme.colors.primary} />
-          <Text style={[styles.detailAllocationLabel, { color: theme.colors.mutedForeground, fontFamily: theme.fonts.sans }]}>Company</Text>
-          <Text numberOfLines={1} style={[styles.detailAllocationValue, { color: theme.colors.foreground, fontFamily: theme.fonts.sansSemibold }]}>
-            {passport.companyName ?? "No company"}
-          </Text>
-        </View>
-        <View style={[styles.detailAllocationDivider, { backgroundColor: theme.colors.border }]} />
-        <View style={styles.detailAllocationRow}>
-          <Feather name="home" size={14} color={theme.colors.primary} />
-          <Text style={[styles.detailAllocationLabel, { color: theme.colors.mutedForeground, fontFamily: theme.fonts.sans }]}>Client</Text>
-          <Text numberOfLines={1} style={[styles.detailAllocationValue, { color: theme.colors.foreground, fontFamily: theme.fonts.sansSemibold }]}>
-            {passport.clientName ?? "Unallocated"}
-          </Text>
-        </View>
-      </View>
-
-      {!passport.clientId ? (
-        <View style={[styles.unallocatedBanner, { backgroundColor: "#fff7ed", borderColor: "#fdba74" }]}>
-          <Feather name="info" size={14} color="#c2410c" />
-          <Text style={[styles.unallocatedText, { color: "#9a3412", fontFamily: theme.fonts.sans }]}>
-            Not yet allocated to a client
-          </Text>
-        </View>
-      ) : null}
-
-      <XpatDetailSection
-        visible={visible}
-        workPermitNumber={workPermitNumber}
-        passportNumber={passportNumber}
-      />
-    </KeyboardSheet>
   );
 }
 
@@ -741,153 +486,6 @@ function SwipeableMasterRow({
   );
 }
 
-type EditForm = {
-  status: string;
-  companyId: string;
-  clientId: string;
-  workPermitNumber: string;
-  agent: string;
-};
-
-function EditCandidateSheet({
-  visible,
-  passport,
-  isAdmin,
-  companies,
-  clients,
-  form,
-  saving,
-  onChange,
-  onClose,
-  onSave,
-}: {
-  visible: boolean;
-  passport: Passport | null;
-  isAdmin: boolean;
-  companies: { id: number; name: string }[];
-  clients: { id: number; name: string }[];
-  form: EditForm;
-  saving: boolean;
-  onChange: (next: EditForm) => void;
-  onClose: () => void;
-  onSave: () => void;
-}) {
-  const theme = useTheme();
-
-  function pickStatus() {
-    Alert.alert(
-      "Status",
-      undefined,
-      [
-        ...Object.entries(STATUS_LABELS).map(([value, label]) => ({
-          text: label,
-          onPress: () => onChange({ ...form, status: value }),
-        })),
-        { text: "Cancel", style: "cancel" },
-      ],
-    );
-  }
-
-  function pickCompany() {
-    Alert.alert("Company", undefined, [
-      { text: "None", onPress: () => onChange({ ...form, companyId: "" }) },
-      ...companies.map((c) => ({
-        text: c.name,
-        onPress: () => onChange({ ...form, companyId: String(c.id) }),
-      })),
-      { text: "Cancel", style: "cancel" },
-    ]);
-  }
-
-  function pickClient() {
-    Alert.alert("Client allocation", undefined, [
-      { text: "Unallocated", onPress: () => onChange({ ...form, clientId: "" }) },
-      ...clients.map((c) => ({
-        text: c.name,
-        onPress: () => onChange({ ...form, clientId: String(c.id) }),
-      })),
-      { text: "Cancel", style: "cancel" },
-    ]);
-  }
-
-  const companyLabel = companies.find((c) => String(c.id) === form.companyId)?.name ?? "None";
-  const clientLabel = clients.find((c) => String(c.id) === form.clientId)?.name ?? "Unallocated";
-
-  return (
-    <KeyboardSheet
-      visible={visible}
-      onClose={onClose}
-      title="Edit candidate"
-      footer={
-        <>
-          <Button variant="outline" onPress={onClose} style={styles.footerBtn}>
-            Cancel
-          </Button>
-          <Button onPress={onSave} loading={saving} style={styles.footerBtn}>
-            Save
-          </Button>
-        </>
-      }
-    >
-      <Text style={[styles.editName, { color: theme.colors.foreground, fontFamily: theme.fonts.sansSemibold }]}>
-        {passport?.fullName ?? "Candidate"}
-      </Text>
-
-      <Field label="Status">
-        <Pressable
-          onPress={pickStatus}
-          style={[styles.pickerBtn, { borderColor: theme.colors.border, backgroundColor: theme.colors.card }]}
-        >
-          <Text style={{ color: theme.colors.foreground, fontFamily: theme.fonts.sans }}>
-            {STATUS_LABELS[form.status] ?? form.status}
-          </Text>
-          <Feather name="chevron-down" size={16} color={theme.colors.mutedForeground} />
-        </Pressable>
-      </Field>
-
-      {isAdmin ? (
-        <>
-          <Field label="Company">
-            <Pressable
-              onPress={pickCompany}
-              style={[styles.pickerBtn, { borderColor: theme.colors.border, backgroundColor: theme.colors.card }]}
-            >
-              <Text style={{ color: theme.colors.foreground, fontFamily: theme.fonts.sans }}>{companyLabel}</Text>
-              <Feather name="chevron-down" size={16} color={theme.colors.mutedForeground} />
-            </Pressable>
-          </Field>
-
-          <Field label="Client allocation">
-            <Pressable
-              onPress={pickClient}
-              style={[styles.pickerBtn, { borderColor: theme.colors.border, backgroundColor: theme.colors.card }]}
-            >
-              <Text style={{ color: theme.colors.foreground, fontFamily: theme.fonts.sans }}>{clientLabel}</Text>
-              <Feather name="chevron-down" size={16} color={theme.colors.mutedForeground} />
-            </Pressable>
-          </Field>
-        </>
-      ) : null}
-
-      <Field label="Work permit #">
-        <Input
-          value={form.workPermitNumber}
-          onChangeText={(workPermitNumber) => onChange({ ...form, workPermitNumber })}
-          placeholder="Work permit number"
-        />
-      </Field>
-
-      <Field label="Agent">
-        <Input
-          value={form.agent}
-          onChangeText={(agent) => onChange({ ...form, agent })}
-          placeholder="Agent name"
-        />
-      </Field>
-    </KeyboardSheet>
-  );
-}
-
 export default function MasterScreen() {
   const theme = useTheme();
   const tabBarInset = useTabBarInset();
@@ -900,15 +498,6 @@ export default function MasterScreen() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [nationalityFilter, setNationalityFilter] = useState("all");
   const [sortBy, setSortBy] = useState<SortMode>("newest");
-  const [detailRow, setDetailRow] = useState<Passport | null>(null);
-  const [editRow, setEditRow] = useState<Passport | null>(null);
-  const [editForm, setEditForm] = useState<EditForm>({
-    status: "processing",
-    companyId: "",
-    clientId: "",
-    workPermitNumber: "",
-    agent: "",
-  });
 
   const listParams = useMemo(
     () => ({
@@ -921,24 +510,8 @@ export default function MasterScreen() {
   const passportsQuery = useListPassports(listParams, {
     query: { queryKey: getListPassportsQueryKey(listParams), staleTime: 30_000 },
   });
-  const companiesQuery = useListCompanies(undefined, {
-    query: {
-      queryKey: getListCompaniesQueryKey(),
-      enabled: isAdmin,
-      staleTime: 60_000,
-    },
-  });
-  const clientsQuery = useListClients(undefined, {
-    query: {
-      queryKey: getListClientsQueryKey(),
-      enabled: isAdmin,
-      staleTime: 60_000,
-    },
-  });
 
   const rows = passportsQuery.data ?? [];
-  const companies = companiesQuery.data ?? [];
-  const clients = clientsQuery.data ?? [];
   const loading = passportsQuery.isLoading;
   const refreshing = passportsQuery.isRefetching;
 
@@ -988,15 +561,6 @@ export default function MasterScreen() {
   const activeStatusLabel =
     STATUS_CHIP_OPTIONS.find((option) => option.value === statusFilter)?.label ?? "Filtered";
 
-  const updateMutation = useUpdatePassport({
-    mutation: {
-      onSuccess: async () => {
-        await queryClient.invalidateQueries({ queryKey: getListPassportsQueryKey() });
-        setEditRow(null);
-      },
-    },
-  });
-
   const deleteMutation = useDeletePassport({
     mutation: {
       onSuccess: async () => {
@@ -1005,30 +569,8 @@ export default function MasterScreen() {
     },
   });
 
-  function openEdit(passport: Passport) {
-    setDetailRow(null);
-    setEditRow(passport);
-    setEditForm({
-      status: passport.status,
-      companyId: passport.companyId ? String(passport.companyId) : "",
-      clientId: passport.clientId ? String(passport.clientId) : "",
-      workPermitNumber: passport.workPermitNumber ?? "",
-      agent: passport.agent ?? "",
-    });
-  }
-
-  function saveEdit() {
-    if (!editRow) return;
-    updateMutation.mutate({
-      id: editRow.id,
-      data: {
-        status: editForm.status,
-        companyId: editForm.companyId ? Number(editForm.companyId) : null,
-        clientId: editForm.clientId ? Number(editForm.clientId) : null,
-        workPermitNumber: editForm.workPermitNumber.trim() || null,
-        agent: editForm.agent.trim() || null,
-      },
-    });
+  function openPassport(passport: Passport) {
+    router.push(`/passport/${passport.id}` as Href);
   }
 
   function confirmDelete(passport: Passport) {
@@ -1040,10 +582,6 @@ export default function MasterScreen() {
         onPress: () => deleteMutation.mutate({ id: passport.id }),
       },
     ]);
-  }
-
-  function openDetail(passport: Passport) {
-    setDetailRow(passport);
   }
 
   function toggleNationalityFilter(value: string) {
@@ -1065,7 +603,6 @@ export default function MasterScreen() {
     setStatusFilter((current) => (current === value ? "all" : value));
   }
 
-  const saving = updateMutation.isPending;
   const hasRecords = displayed.length > 0;
   const hasActiveFilters = Boolean(search.trim()) || statusFilter !== "all" || nationalityFilter !== "all";
 
@@ -1269,8 +806,8 @@ export default function MasterScreen() {
             <SwipeableMasterRow
               passport={item}
               canDelete={isAdmin}
-              onPress={() => openDetail(item)}
-              onEdit={() => openEdit(item)}
+              onPress={() => openPassport(item)}
+              onEdit={() => openPassport(item)}
               onDelete={() => confirmDelete(item)}
             />
             {index < displayed.length - 1 ? (
@@ -1278,26 +815,6 @@ export default function MasterScreen() {
             ) : null}
           </View>
         )}
-      />
-
-      <CandidateDetailSheet
-        visible={!!detailRow}
-        passport={detailRow}
-        onClose={() => setDetailRow(null)}
-        onEdit={() => detailRow && openEdit(detailRow)}
-      />
-
-      <EditCandidateSheet
-        visible={!!editRow}
-        passport={editRow}
-        isAdmin={isAdmin}
-        companies={companies}
-        clients={clients}
-        form={editForm}
-        saving={saving}
-        onChange={setEditForm}
-        onClose={() => setEditRow(null)}
-        onSave={saveEdit}
       />
     </SafeAreaView>
   );

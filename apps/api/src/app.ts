@@ -20,10 +20,14 @@ import salaryRecordsRouter from "./routes/salary-records.js";
 import passportsRouter from "./routes/passports.js";
 import xpatRouter from "./routes/xpat.js";
 import systemRouter from "./routes/system.js";
+import publicReadsRouter from "./routes/public-reads.js";
 import { createSessionMiddleware } from "./lib/session.js";
 import { requireAuth, requireRole } from "./middleware/require-auth.js";
+import { permissionsMiddleware } from "./lib/permissions.js";
 
 const logger = pino({ level: process.env["LOG_LEVEL"] ?? "info" });
+
+const authed = [requireAuth, permissionsMiddleware] as const;
 
 function parseCorsOrigins(value: string | undefined) {
   if (!value) return true;
@@ -48,7 +52,7 @@ export function createApp() {
     }),
   );
 
-  app.use(express.json({ limit: "1mb" }));
+  app.use(express.json({ limit: "8mb" }));
   app.use(cookieParser());
   app.use(createSessionMiddleware());
 
@@ -65,27 +69,34 @@ export function createApp() {
     res.json({ status: "ok" });
   });
 
+  app.get("/api/healthz", (_req, res) => {
+    res.json({ status: "ok" });
+  });
+
   app.use("/api", authRouter);
   app.use("/api", systemRouter);
 
-  app.use("/api", requireAuth, requireRole("admin", "superuser"), adminUsersRouter);
-  app.use("/api", requireAuth, requireRole("superuser"), adminPermissionsRouter);
-
-  app.use("/api", requireAuth, companiesRouter);
-  app.use("/api", requireAuth, clientsRouter);
-  app.use("/api", requireAuth, expenseCategoriesRouter);
-  app.use("/api", requireAuth, expensesRouter);
   app.use("/api", billingPublicRouter);
   app.use("/api", loaPublicRouter);
   app.use("/api", publicProfileRouter);
-  app.use("/api", requireAuth, billingRouter);
-  app.use("/api", requireAuth, loaRouter);
-  app.use("/api", requireAuth, loaOptionsRouter);
-  app.use("/api", requireAuth, requireRole("admin", "superuser"), passwordsRouter);
-  app.use("/api", requireAuth, tasksRouter);
-  app.use("/api", requireAuth, salaryRecordsRouter);
-  app.use("/api", requireAuth, passportsRouter);
-  app.use("/api", requireAuth, xpatRouter);
+  app.use("/api", publicReadsRouter);
+
+  app.use("/api", requireAuth, permissionsMiddleware, passportsRouter);
+
+  app.use("/api", ...authed, requireRole("admin", "superuser"), adminUsersRouter);
+  app.use("/api", ...authed, requireRole("superuser"), adminPermissionsRouter);
+
+  app.use("/api", ...authed, companiesRouter);
+  app.use("/api", ...authed, clientsRouter);
+  app.use("/api", ...authed, expenseCategoriesRouter);
+  app.use("/api", ...authed, expensesRouter);
+  app.use("/api", ...authed, billingRouter);
+  app.use("/api", ...authed, loaRouter);
+  app.use("/api", ...authed, loaOptionsRouter);
+  app.use("/api", ...authed, requireRole("admin", "superuser"), passwordsRouter);
+  app.use("/api", ...authed, tasksRouter);
+  app.use("/api", ...authed, salaryRecordsRouter);
+  app.use("/api", ...authed, xpatRouter);
 
   app.use((_req, res) => {
     res.status(404).json({ error: "Not found" });

@@ -7,6 +7,7 @@ export interface SystemBranding {
   appName: string;
   accentHue: number;
   logoImage: string | null;
+  logoImageDark: string | null;
   companyName: string | null;
   companyAddress: string | null;
   companyPhone: string | null;
@@ -32,6 +33,16 @@ function applyAccentHue(hue: number) {
 }
 
 let brandingCache: SystemBranding | null = null;
+const brandingListeners = new Set<() => void>();
+
+function notifyBrandingListeners() {
+  brandingListeners.forEach((listener) => listener());
+}
+
+export function subscribeBranding(listener: () => void) {
+  brandingListeners.add(listener);
+  return () => brandingListeners.delete(listener);
+}
 
 export async function fetchBranding(): Promise<SystemBranding> {
   const data = await apiFetch<SystemBranding>("/system/branding");
@@ -39,6 +50,7 @@ export async function fetchBranding(): Promise<SystemBranding> {
     appName: data.appName ?? "LEO OS",
     accentHue: data.accentHue ?? DEFAULT_HUE,
     logoImage: data.logoImage ?? null,
+    logoImageDark: data.logoImageDark ?? null,
     companyName: data.companyName ?? null,
     companyAddress: data.companyAddress ?? null,
     companyPhone: data.companyPhone ?? null,
@@ -46,6 +58,7 @@ export async function fetchBranding(): Promise<SystemBranding> {
     companyWebsite: data.companyWebsite ?? null,
     companyRegistrationNumber: data.companyRegistrationNumber ?? null,
   };
+  notifyBrandingListeners();
   return brandingCache;
 }
 
@@ -71,6 +84,7 @@ export function useSystemSettings() {
     appName: brandingCache?.appName ?? "LEO OS",
     accentHue: brandingCache?.accentHue ?? DEFAULT_HUE,
     logoImage: brandingCache?.logoImage ?? null,
+    logoImageDark: brandingCache?.logoImageDark ?? null,
     companyName: brandingCache?.companyName ?? null,
     companyAddress: brandingCache?.companyAddress ?? null,
     companyPhone: brandingCache?.companyPhone ?? null,
@@ -80,7 +94,22 @@ export function useSystemSettings() {
   });
 
   useEffect(() => {
-    fetchBranding().then(setBranding).catch(() => undefined);
+    let active = true;
+    const load = () => {
+      fetchBranding()
+        .then((data) => {
+          if (active) setBranding(data);
+        })
+        .catch(() => undefined);
+    };
+    load();
+    const unsubscribe = subscribeBranding(() => {
+      if (active) load();
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   return branding;

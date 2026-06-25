@@ -3,9 +3,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 
 import { Button } from "@/components/ui/button";
-import leoLogo from "@/assets/leo-logo.png";
+import { BrandImage } from "@/components/brand-image";
+import { resolveBrandLogo } from "@/lib/brand";
 import type { BillingDocument } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
+import { useSystemSettings } from "@/hooks/use-system-settings";
 import {
   billingEditPath,
   billingPrintPath,
@@ -39,12 +41,16 @@ export function BillingDocumentPrintView({
   showEdit = !publicView,
 }: Props) {
   const { toast } = useToast();
+  const { logoImage, logoImageDark } = useSystemSettings();
   const [copied, setCopied] = useState(false);
   const isInvoice = doc.kind === "invoice";
   const title = isInvoice ? "TAX INVOICE" : "QUOTATION";
   const docLabel = isInvoice ? "Invoice#" : "Quote#";
   const resolvedBack = backHref ?? (publicView ? "/billing" : "/billing");
-  const headerLogo = doc.letterheadImage ?? doc.systemLogoImage ?? leoLogo;
+  const headerLogo =
+    doc.letterheadImage ??
+    doc.systemLogoImage ??
+    resolveBrandLogo(logoImage, logoImageDark, "light");
   const headerAddress = doc.companyAddress ?? doc.systemAddress;
   const headerPhone = doc.companyPhone ?? doc.systemPhone;
   const headerEmail = doc.companyEmail ?? doc.systemEmail;
@@ -137,7 +143,11 @@ export function BillingDocumentPrintView({
             </div>
 
             <div className="max-w-sm text-right">
-              <img src={headerLogo} alt={doc.companyName ?? "LEO"} className="ml-auto h-16 w-auto object-contain" />
+              <BrandImage
+                src={headerLogo}
+                alt={doc.companyName ?? "Company logo"}
+                className="ml-auto h-16 w-auto"
+              />
               <p className="mt-3 text-sm font-semibold text-slate-900">
                 {doc.companyName ?? "LEO EMPLOYMENT SERVICES PVT LTD"}
               </p>
@@ -300,7 +310,7 @@ export function BillingDocumentPrintView({
           {!isInvoice && doc.signatoryName ? (
             <div className="mt-10">
               {doc.signatureImage ? (
-                <img src={doc.signatureImage} alt="Signature" className="mb-1 max-h-16 object-contain" />
+                <BrandImage src={doc.signatureImage} alt="Signature" className="mb-1 max-h-16" />
               ) : null}
               <p className="text-sm font-semibold text-slate-900">{doc.signatoryName}</p>
               {doc.signatoryDesignation ? (

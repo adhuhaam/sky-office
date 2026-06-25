@@ -383,6 +383,9 @@ router.get("/billing/documents", requireAuth, async (req, res): Promise<void> =>
   const role = req.session?.role ?? "";
   const kindRaw = req.query["kind"];
   const kind = kindRaw === "invoice" || kindRaw === "quotation" ? kindRaw : undefined;
+  const searchRaw = req.query["search"];
+  const search =
+    typeof searchRaw === "string" && searchRaw.trim() ? searchRaw.trim() : undefined;
   const conds: SQL[] = [];
   if (kind) conds.push(eq(billingDocumentsTable.kind, kind));
 
@@ -448,14 +451,25 @@ router.get("/billing/documents", requireAuth, async (req, res): Promise<void> =>
   }
   const salaryMap = await fetchSalaryCostMap(docIds);
 
-  res.json(
-    rows.map((r) =>
-      enrichDocFinancials(
-        { ...r, subtotal: totalsMap.get(r.id) ?? "0.00" },
-        salaryMap.get(r.id) ?? "0",
-      ),
+  const result = rows.map((r) =>
+    enrichDocFinancials(
+      { ...r, subtotal: totalsMap.get(r.id) ?? "0.00" },
+      salaryMap.get(r.id) ?? "0",
     ),
   );
+
+  const filtered = search
+    ? result.filter((r) => {
+        const q = search.toLowerCase();
+        return (
+          r.number.toLowerCase().includes(q) ||
+          r.customerName.toLowerCase().includes(q) ||
+          (r.companyName ?? "").toLowerCase().includes(q)
+        );
+      })
+    : result;
+
+  res.json(filtered);
 });
 
 router.get("/billing/documents/:id/preview", requireAuth, async (req, res): Promise<void> => {

@@ -37,6 +37,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch, ApiError, type Company, type LoaOption } from "@/lib/api";
 import { uploadCompanyBranding } from "@/lib/branding-upload";
+import { BrandImage } from "@/components/brand-image";
 
 const MAX_RAW_FILE_BYTES = 10 * 1024 * 1024;
 const ACCEPTED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/jpg"];
@@ -317,7 +318,7 @@ function ImageSlot({
         className={`relative rounded-md border border-dashed border-border bg-muted/20 overflow-hidden flex items-center justify-center ${previewClass}`}
       >
         {dataUrl ? (
-          <img src={dataUrl} alt={label} className="max-h-full max-w-full object-contain" />
+          <BrandImage src={dataUrl} alt={label} className="max-h-full max-w-full" />
         ) : (
           <div className="flex flex-col items-center gap-1.5 text-xs text-muted-foreground">
             <ImageIcon className="h-5 w-5 opacity-40" />

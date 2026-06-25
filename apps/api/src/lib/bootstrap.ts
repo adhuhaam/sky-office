@@ -6,22 +6,9 @@ import {
   expenseCategoriesTable,
   companiesTable,
   appSettingsTable,
-  PERMISSION_MODULES,
-  ROLES,
 } from "@leo/db";
 import { hashPassword } from "./crypto.js";
-
-const DEFAULT_PERMISSIONS: Record<
-  string,
-  { canView: boolean; canEdit: boolean; canDelete: boolean }
-> = {
-  superuser: { canView: true, canEdit: true, canDelete: true },
-  admin: { canView: true, canEdit: true, canDelete: true },
-  client: { canView: true, canEdit: false, canDelete: false },
-  company: { canView: true, canEdit: true, canDelete: false },
-  employee: { canView: true, canEdit: false, canDelete: false },
-  agent: { canView: true, canEdit: false, canDelete: false },
-};
+import { DEFAULT_ROLE_PERMISSIONS } from "./default-permissions.js";
 
 export async function bootstrap(): Promise<void> {
   await ensureSchemaExtensions();
@@ -33,6 +20,15 @@ export async function bootstrap(): Promise<void> {
 }
 
 async function ensureSchemaExtensions(): Promise<void> {
+  await db.execute(sql`
+    ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS extension_token TEXT
+  `);
+  await db.execute(sql`
+    ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS password_hash TEXT
+  `);
+  await db.execute(sql`
+    ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS logo_image_dark TEXT
+  `);
   await db.execute(sql`
     CREATE TABLE IF NOT EXISTS loa_entries (
       id SERIAL PRIMARY KEY,
@@ -90,6 +86,10 @@ async function ensureSchemaExtensions(): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `);
+  await db.execute(sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS expense_categories_name_lower_idx
+      ON expense_categories (lower(name))
   `);
   await db.execute(sql`
     CREATE TABLE IF NOT EXISTS tasks (
@@ -153,24 +153,7 @@ async function seedRolePermissions(): Promise<void> {
     return;
   }
 
-  const rows = ROLES.flatMap((role) =>
-    PERMISSION_MODULES.map((module) => {
-      const defaults = DEFAULT_PERMISSIONS[role] ?? {
-        canView: false,
-        canEdit: false,
-        canDelete: false,
-      };
-      return {
-        role,
-        module,
-        canView: defaults.canView,
-        canEdit: defaults.canEdit,
-        canDelete: defaults.canDelete,
-      };
-    }),
-  );
-
-  await db.insert(rolePermissionsTable).values(rows);
+  await db.insert(rolePermissionsTable).values(DEFAULT_ROLE_PERMISSIONS);
   console.log("Seeded default role permissions");
 }
 

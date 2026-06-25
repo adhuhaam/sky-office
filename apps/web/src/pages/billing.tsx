@@ -56,7 +56,6 @@ import {
   type BillingStatusFilter,
 } from "@/lib/billing";
 import { useHasRole } from "@/lib/auth";
-import { BillingExpensesSection } from "@/components/billing-expenses-section";
 
 type DocKind = "invoice" | "quotation";
 type SortBy = "newest" | "oldest" | "amount_high" | "amount_low";
@@ -523,8 +522,6 @@ export function BillingPage() {
           )}
         </div>
       </section>
-
-      {isAdmin ? <BillingExpensesSection /> : null}
 
       <AlertDialog open={deleteId != null} onOpenChange={(open) => !open && setDeleteId(null)}>
         <AlertDialogContent>

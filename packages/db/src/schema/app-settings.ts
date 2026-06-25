@@ -11,9 +11,12 @@ export const appSettingsTable = pgTable("app_settings", {
   companyWebsite: text("company_website"),
   companyRegistrationNumber: text("company_registration_number"),
   logoImage: text("logo_image"),
+  logoImageDark: text("logo_image_dark"),
   deepseekApiKey: text("deepseek_api_key"),
   deepseekOcrBaseUrl: text("deepseek_ocr_base_url"),
   deepseekOcrModel: text("deepseek_ocr_model"),
+  extensionToken: text("extension_token"),
+  passwordHash: text("password_hash"),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow()

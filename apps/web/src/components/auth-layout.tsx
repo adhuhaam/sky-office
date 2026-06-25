@@ -6,7 +6,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import leoLogo from "@/assets/leo-logo.png";
+import { BrandLogo } from "@/components/brand-logo";
+import { useSystemSettings } from "@/hooks/use-system-settings";
 
 export function AuthLayout({
   title,
@@ -21,15 +22,13 @@ export function AuthLayout({
   children: ReactNode;
   footer?: ReactNode;
 }) {
+  const { appName } = useSystemSettings();
+
   return (
     <div className="min-h-screen w-full bg-app-shell flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-md">
         <div className="px-6 py-2 mb-6 flex items-center justify-center">
-          <img
-            src={leoLogo}
-            alt="LEO Employment Services"
-            className="w-full h-auto max-h-24 object-contain"
-          />
+          <BrandLogo context="light" size="auth" />
         </div>
 
         <Card className="border-card-border shadow-lg">
@@ -52,7 +51,7 @@ export function AuthLayout({
         {footer}
 
         <p className="mt-4 text-center text-[11px] font-mono uppercase tracking-[0.18em] text-muted-foreground">
-          LEO OS · Employment Operations
+          {appName}
         </p>
       </div>
     </div>

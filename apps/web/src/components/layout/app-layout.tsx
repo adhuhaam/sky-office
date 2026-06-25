@@ -34,8 +34,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useAuth } from "@/lib/auth";
-import { useSystemSettings } from "@/hooks/use-system-settings";
-import leoLogo from "@/assets/x1.png";
+import { BrandLogo } from "@/components/brand-logo";
 
 type NavItem = {
   href: string;
@@ -61,33 +60,11 @@ const ALL_NAV_ITEMS: NavItem[] = [
 ];
 
 function BrandMark({ size = "default" }: { size?: "default" | "small" }) {
-  const dim = size === "small" ? "h-7 w-7" : "h-8 w-8";
-  const text = size === "small" ? "text-sm" : "text-base";
-  const { appName, logoImage } = useSystemSettings();
-  const initial = (appName.trim()[0] ?? "L").toUpperCase();
   return (
-    <div className="flex items-center gap-2.5">
-      <div
-        className={`${dim} relative flex-shrink-0 rounded-lg flex items-center justify-center shadow-[0_4px_12px_-2px_rgba(60,140,120,0.5)] overflow-hidden`}
-        style={{
-          background: logoImage
-            ? "transparent"
-            : "linear-gradient(135deg, hsl(var(--brand-grad-from)), hsl(var(--brand-grad-via)), hsl(var(--brand-grad-to)))",
-        }}
-      >
-        {logoImage ? (
-          <img src={logoImage} alt={appName} className="h-full w-full object-cover" />
-        ) : (
-          <>
-            <span className="font-extrabold text-white text-[11px] tracking-tighter">{initial}</span>
-            <div className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-300 ring-2 ring-sidebar" />
-          </>
-        )}
-      </div>
-      <div className="flex flex-col leading-tight">
-        <span className={`${text} font-bold tracking-tight text-sidebar-foreground`}>{appName}</span>
-      </div>
-    </div>
+    <BrandLogo
+      context="dark"
+      size={size === "small" ? "sidebar-small" : "sidebar"}
+    />
   );
 }
 
@@ -157,13 +134,6 @@ function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border">
-        <div className="rounded-lg bg-[#e8dec4] px-3 py-2.5 flex items-center justify-center">
-          <img
-            src={leoLogo}
-            alt="LEO Employment Services"
-            className="w-full h-auto max-h-12 object-contain"
-          />
-        </div>
         {role && (
           <Link
             href="/profile"

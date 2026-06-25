@@ -2,6 +2,7 @@
 node_modules/
 dist/
 .expo/
+package-lock.json
 
 # secrets
 .env

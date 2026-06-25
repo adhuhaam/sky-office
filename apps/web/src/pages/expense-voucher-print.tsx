@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeft, Printer } from "lucide-react";
 import { useSystemSettings } from "@/hooks/use-system-settings";
+import { resolveBrandLogo } from "@/lib/brand";
+import { BrandImage } from "@/components/brand-image";
 import { apiFetch, type Expense, type ExpenseCategory } from "@/lib/api";
-
-const ISSUER_NAME = "LEO EMPLOYMENT SERVICES PVT LTD";
 
 function formatMVR(amount: string | number | null | undefined): string {
   if (amount == null || amount === "") return "MVR 0.00";
@@ -65,10 +65,14 @@ export function ExpenseVoucherPrintPage() {
 
   const {
     logoImage: systemLogo,
+    logoImageDark: systemLogoDark,
+    companyName: systemCompanyName,
     companyAddress: systemAddress,
     companyPhone: systemPhone,
     companyEmail: systemEmail,
   } = useSystemSettings();
+
+  const voucherLogo = resolveBrandLogo(systemLogo, systemLogoDark, "dark");
 
   const categoryColor = useMemo(() => {
     if (!expense) return null;
@@ -146,17 +150,10 @@ export function ExpenseVoucherPrintPage() {
         <div className="bg-slate-900 px-8 py-6">
           <div className="flex items-start justify-between gap-4">
             <div className="flex-1 min-w-0">
-              {systemLogo ? (
-                <img
-                  src={systemLogo}
-                  alt="Company logo"
-                  className="h-10 object-contain mb-2"
-                />
-              ) : (
-                <p className="text-white font-bold text-base tracking-wide">
-                  {ISSUER_NAME}
-                </p>
-              )}
+              <BrandImage src={voucherLogo} alt="Company logo" className="h-10 mb-2" />
+              {!voucherLogo && systemCompanyName ? (
+                <p className="text-white font-bold text-base tracking-wide mb-2">{systemCompanyName}</p>
+              ) : null}
               {systemAddress && (
                 <p className="text-slate-400 text-[11px] mt-1 whitespace-pre-line leading-relaxed">
                   {systemAddress}

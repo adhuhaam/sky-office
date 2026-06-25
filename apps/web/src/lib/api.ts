@@ -232,6 +232,8 @@ export interface SystemSettings {
   companyWebsite: string | null;
   companyRegistrationNumber: string | null;
   logoImage: string | null;
+  logoImageDark: string | null;
+  hasCustomPassword: boolean;
   hasOpenaiApiKey: boolean;
   openaiOcrBaseUrl: string | null;
   openaiOcrModel: string | null;

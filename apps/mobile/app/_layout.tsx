@@ -5,10 +5,13 @@ import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { Text } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { LoadingSplash } from "@/components/LoadingSplash";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useAppFonts } from "@/hooks/useAppFonts";
+import { useColors } from "@/hooks/useColors";
 import { ThemeProvider } from "@/hooks/useTheme";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { getApiBaseUrl } from "@/lib/config";
@@ -33,10 +36,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (isLoading) return;
-    const onLogin = String(segments[0]) === "login";
-    if (!isAuthed && !onLogin) {
+    const seg = String(segments[0]);
+    const authPage = seg === "login" || seg === "signup";
+    if (!isAuthed && !authPage) {
       router.replace("/login" as Href);
-    } else if (isAuthed && onLogin) {
+    } else if (isAuthed && authPage) {
       router.replace("/(tabs)" as Href);
     }
   }, [isLoading, isAuthed, segments, router]);
@@ -45,10 +49,43 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 }
 
 function RootNavigator() {
+  const colors = useColors();
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="login" />
-      <Stack.Screen name="(tabs)" />
+    <Stack
+      screenOptions={{
+        headerBackTitle: "Back",
+        headerStyle: { backgroundColor: colors.background },
+        headerTitleStyle: { fontSize: 17, color: colors.foreground },
+        headerTintColor: colors.foreground,
+        headerShadowVisible: false,
+      }}
+    >
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="login" options={{ headerShown: false }} />
+      <Stack.Screen name="signup" options={{ headerShown: false }} />
+      <Stack.Screen name="profile" options={{ headerShown: false }} />
+      <Stack.Screen name="passport" options={{ headerShown: false }} />
+      <Stack.Screen name="passport/[id]" options={{ title: "Passport", headerBackTitle: "Back" }} />
+      <Stack.Screen name="clients/index" options={{ title: "Clients", headerBackTitle: "Back" }} />
+      <Stack.Screen name="clients/[id]" options={{ title: "Client", headerBackTitle: "Back" }} />
+      <Stack.Screen name="clients/new" options={{ title: "New Client", presentation: "modal" }} />
+      <Stack.Screen name="companies/index" options={{ title: "Companies", headerBackTitle: "Back" }} />
+      <Stack.Screen name="companies/[id]" options={{ title: "Company", headerBackTitle: "Back" }} />
+      <Stack.Screen name="companies/new" options={{ title: "New Company", presentation: "modal" }} />
+      <Stack.Screen name="billing/[id]" options={{ title: "Document", headerBackTitle: "Back" }} />
+      <Stack.Screen name="billing/new" options={{ title: "New Document", presentation: "modal" }} />
+      <Stack.Screen name="billing/edit/[id]" options={{ title: "Edit Document", headerBackTitle: "Back" }} />
+      <Stack.Screen name="expenses" options={{ title: "Expenses", headerBackTitle: "Back" }} />
+      <Stack.Screen name="expense/new" options={{ title: "New expense", presentation: "modal" }} />
+      <Stack.Screen name="expense/[id]" options={{ title: "Expense", headerBackTitle: "Back" }} />
+      <Stack.Screen name="passwords" options={{ title: "Passwords", headerBackTitle: "Back" }} />
+      <Stack.Screen name="loa/index" options={{ title: "Letters of Appointment", headerBackTitle: "More" }} />
+      <Stack.Screen name="loa/new" options={{ title: "New Appointment Letter", presentation: "modal" }} />
+      <Stack.Screen name="loa/[id]" options={{ title: "Appointment Letter", headerBackTitle: "LOA" }} />
+      <Stack.Screen name="admin/users" options={{ title: "User Management", headerBackTitle: "More" }} />
+      <Stack.Screen name="admin/permissions" options={{ title: "Permissions", headerBackTitle: "More" }} />
+      <Stack.Screen name="admin/system-settings" options={{ title: "System Settings", headerBackTitle: "More" }} />
+      <Stack.Screen name="+not-found" options={{ title: "Not Found" }} />
     </Stack>
   );
 }
@@ -85,20 +122,24 @@ function AppReadyGate({ children }: { children: React.ReactNode }) {
 
 export default function RootLayout() {
   return (
-    <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <GestureHandlerRootView style={{ flex: 1 }}>
-          <ThemeProvider>
-            <AuthProvider>
-              <AppReadyGate>
-                <AuthGate>
-                  <RootNavigator />
-                </AuthGate>
-              </AppReadyGate>
-            </AuthProvider>
-          </ThemeProvider>
-        </GestureHandlerRootView>
-      </QueryClientProvider>
-    </SafeAreaProvider>
+    <ErrorBoundary>
+      <SafeAreaProvider>
+        <QueryClientProvider client={queryClient}>
+          <GestureHandlerRootView style={{ flex: 1 }}>
+            <KeyboardProvider>
+              <ThemeProvider>
+                <AuthProvider>
+                  <AppReadyGate>
+                    <AuthGate>
+                      <RootNavigator />
+                    </AuthGate>
+                  </AppReadyGate>
+                </AuthProvider>
+              </ThemeProvider>
+            </KeyboardProvider>
+          </GestureHandlerRootView>
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    </ErrorBoundary>
   );
 }

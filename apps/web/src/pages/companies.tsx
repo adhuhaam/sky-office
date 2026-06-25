@@ -1,12 +1,26 @@
-import { useCallback, useEffect, useState } from "react";
-import { Building2, Eye, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Building2,
+  Plus,
+  Search,
+  MoreHorizontal,
+  Pencil,
+  Trash2,
+  Loader2,
+  Mail,
+  Phone,
+  Eye,
+  Globe,
+  Image as ImageIcon,
+  Upload,
+  X,
+} from "lucide-react";
 import { CompanyDetailDialog } from "@/components/company-detail-dialog";
-import { PageHeader } from "@/components/page-header";
-import { DataTableCard } from "@/components/data-table-card";
+import { BrandImage } from "@/components/brand-image";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
   TableBody,
@@ -24,6 +38,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -33,18 +55,30 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch, type Company, ApiError } from "@/lib/api";
+import { uploadCompanyBranding } from "@/lib/branding-upload";
 import { useHasRole } from "@/lib/auth";
 
-const emptyForm = {
+const MAX_RAW_FILE_BYTES = 10 * 1024 * 1024;
+const ACCEPTED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/jpg"];
+
+interface CompanyFormState {
+  name: string;
+  address: string;
+  email: string;
+  phone: string;
+  country: string;
+  registrationNumber: string;
+  signatoryName: string;
+  signatoryDesignation: string;
+  bankName: string;
+  bankAccountHolder: string;
+  bankAccountNumber: string;
+  bankSwiftCode: string;
+}
+
+const EMPTY_FORM: CompanyFormState = {
   name: "",
   address: "",
   email: "",
@@ -54,242 +88,708 @@ const emptyForm = {
   signatoryName: "",
   signatoryDesignation: "",
   bankName: "",
-  bankAccountNumber: "",
   bankAccountHolder: "",
+  bankAccountNumber: "",
   bankSwiftCode: "",
 };
+
+const FORM_FIELDS = [
+  "address",
+  "email",
+  "phone",
+  "country",
+  "registrationNumber",
+  "signatoryName",
+  "signatoryDesignation",
+  "bankName",
+  "bankAccountHolder",
+  "bankAccountNumber",
+  "bankSwiftCode",
+] as const;
+
+function companyToForm(c: Company): CompanyFormState {
+  return {
+    name: c.name ?? "",
+    address: c.address ?? "",
+    email: c.email ?? "",
+    phone: c.phone ?? "",
+    country: c.country ?? "",
+    registrationNumber: c.registrationNumber ?? "",
+    signatoryName: c.signatoryName ?? "",
+    signatoryDesignation: c.signatoryDesignation ?? "",
+    bankName: c.bankName ?? "",
+    bankAccountHolder: c.bankAccountHolder ?? "",
+    bankAccountNumber: c.bankAccountNumber ?? "",
+    bankSwiftCode: c.bankSwiftCode ?? "",
+  };
+}
 
 export function CompaniesPage() {
   const isAdmin = useHasRole("admin", "superuser");
   const { toast } = useToast();
-  const [rows, setRows] = useState<Company[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
   const [viewCompany, setViewCompany] = useState<Company | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<Company | null>(null);
-  const [form, setForm] = useState(emptyForm);
-  const [saving, setSaving] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<number | null>(null);
+  const [editCompany, setEditCompany] = useState<Company | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Company | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setRows(await apiFetch<Company[]>("/companies"));
+      const rows = await apiFetch<Company[]>("/companies");
+      setCompanies(rows);
     } catch (err) {
-      toast({ title: "Failed to load", description: err instanceof ApiError ? err.message : "", variant: "destructive" });
+      toast({
+        title: "Failed to load companies",
+        description: err instanceof ApiError ? err.message : "",
+        variant: "destructive",
+      });
     } finally {
       setLoading(false);
     }
   }, [toast]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  function openCreate() {
-    setEditing(null);
-    setForm(emptyForm);
-    setDialogOpen(true);
-  }
-
-  function openEdit(c: Company) {
-    setEditing(c);
-    setForm({
-      name: c.name,
-      address: c.address ?? "",
-      email: c.email ?? "",
-      phone: c.phone ?? "",
-      country: c.country ?? "",
-      registrationNumber: c.registrationNumber ?? "",
-      signatoryName: c.signatoryName ?? "",
-      signatoryDesignation: c.signatoryDesignation ?? "",
-      bankName: c.bankName ?? "",
-      bankAccountNumber: c.bankAccountNumber ?? "",
-      bankAccountHolder: c.bankAccountHolder ?? "",
-      bankSwiftCode: c.bankSwiftCode ?? "",
-    });
-    setDialogOpen(true);
-  }
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const body = Object.fromEntries(
-        Object.entries(form).map(([k, v]) => [k, v.trim() || null]),
-      );
-      body.name = form.name.trim();
-      if (editing) {
-        await apiFetch(`/companies/${editing.id}`, { method: "PATCH", body: JSON.stringify(body) });
-      } else {
-        await apiFetch("/companies", { method: "POST", body: JSON.stringify(body) });
-      }
-      toast({ title: editing ? "Company updated" : "Company created" });
-      setDialogOpen(false);
-      load();
-    } catch (err) {
-      toast({ title: "Save failed", description: err instanceof ApiError ? err.message : "", variant: "destructive" });
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function remove(id: number) {
-    try {
-      await apiFetch(`/companies/${id}`, { method: "DELETE" });
-      toast({ title: "Company deleted" });
-      load();
-    } catch (err) {
-      toast({ title: "Delete failed", description: err instanceof ApiError ? err.message : "", variant: "destructive" });
-    } finally {
-      setPendingDelete(null);
-    }
-  }
-
-  const filtered = rows.filter((c) =>
-    c.name.toLowerCase().includes(search.toLowerCase()) ||
-    (c.email?.toLowerCase().includes(search.toLowerCase()) ?? false),
-  );
+  const filtered = useMemo(() => {
+    if (!search.trim()) return companies;
+    const q = search.toLowerCase();
+    return companies.filter(
+      (c) =>
+        c.name?.toLowerCase().includes(q) ||
+        c.email?.toLowerCase().includes(q) ||
+        c.phone?.toLowerCase().includes(q) ||
+        c.registrationNumber?.toLowerCase().includes(q),
+    );
+  }, [companies, search]);
 
   return (
-    <div>
-      <PageHeader
-        icon={Building2}
-        title="Companies"
-        description="Manage issuer companies, bank details, and signatories"
-        action={isAdmin && (
-          <Button size="sm" onClick={openCreate}><Plus className="h-4 w-4" />Add company</Button>
+    <div className="max-w-7xl mx-auto space-y-6">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2">
+            <Building2 className="h-6 w-6 text-primary" />
+            Companies
+          </h1>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Manage employer companies, their LOA options (job titles, work types, sites) and branding.
+          </p>
+        </div>
+        {isAdmin && (
+          <Button onClick={() => setAddOpen(true)}>
+            <Plus className="h-4 w-4 mr-1" /> Add company
+          </Button>
         )}
-      />
+      </div>
 
-      <Input placeholder="Search companies…" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-sm mb-4" />
-
-      <DataTableCard loading={loading} empty={!loading && filtered.length === 0} emptyMessage="No companies found">
-        <Table>
-          <TableHeader>
-            <TableRow className="bg-muted/40 hover:bg-muted/40">
-              <TableHead className="px-4 uppercase text-[11px] tracking-wider">Name</TableHead>
-              <TableHead className="px-4 uppercase text-[11px] tracking-wider">Email</TableHead>
-              <TableHead className="px-4 uppercase text-[11px] tracking-wider">Phone</TableHead>
-              <TableHead className="px-4 uppercase text-[11px] tracking-wider">Reg. No.</TableHead>
-              <TableHead className="px-4 text-right uppercase text-[11px] tracking-wider">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filtered.map((c) => (
-              <TableRow
-                key={c.id}
-                className="cursor-pointer"
-                onClick={() => setViewCompany(c)}
-              >
-                <TableCell className="px-4 font-medium">{c.name}</TableCell>
-                <TableCell className="px-4 text-muted-foreground">{c.email ?? "—"}</TableCell>
-                <TableCell className="px-4 text-muted-foreground">{c.phone ?? "—"}</TableCell>
-                <TableCell className="px-4 text-muted-foreground">{c.registrationNumber ?? "—"}</TableCell>
-                <TableCell className="px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                  <div className="flex items-center justify-end gap-1">
-                    <Button variant="ghost" size="icon" onClick={() => openEdit(c)}>
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon">
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                        <DropdownMenuItem onClick={() => setViewCompany(c)}>
-                          <Eye className="mr-2 h-4 w-4" />
-                          View details
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => openEdit(c)}>
-                          <Pencil className="mr-2 h-4 w-4" />
-                          Edit
-                        </DropdownMenuItem>
-                        {isAdmin && (
-                          <DropdownMenuItem
-                            className="text-destructive focus:text-destructive"
-                            onClick={() => setPendingDelete(c.id)}
-                          >
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            Delete
-                          </DropdownMenuItem>
+      <Card>
+        <CardHeader className="py-4 border-b">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="relative w-full md:w-96">
+              <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search by name, email, phone, reg. number…"
+                className="pl-8"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <span className="text-sm text-muted-foreground shrink-0">
+              <strong className="text-foreground">{filtered.length}</strong> of{" "}
+              <strong className="text-foreground">{companies.length}</strong>
+            </span>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Company</TableHead>
+                  <TableHead className="hidden md:table-cell">Email</TableHead>
+                  <TableHead className="hidden lg:table-cell">Phone</TableHead>
+                  <TableHead className="hidden xl:table-cell">Country</TableHead>
+                  <TableHead className="hidden xl:table-cell">Reg. No.</TableHead>
+                  <TableHead className="w-[60px]"></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {loading ? (
+                  Array.from({ length: 4 }).map((_, i) => (
+                    <TableRow key={i}>
+                      {Array.from({ length: 6 }).map((__, j) => (
+                        <TableCell key={j}>
+                          <div className="h-5 w-24 bg-muted animate-pulse rounded" />
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))
+                ) : filtered.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="h-32 text-center text-muted-foreground">
+                      {companies.length === 0
+                        ? "No companies yet — click Add company to get started."
+                        : "No companies match your search."}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filtered.map((c) => (
+                    <TableRow
+                      key={c.id}
+                      className="cursor-pointer"
+                      onClick={() => setViewCompany(c)}
+                    >
+                      <TableCell>
+                        <div className="flex items-center gap-2.5">
+                          <div className="h-8 w-8 rounded-md bg-gradient-to-br from-teal-500 to-emerald-600 flex items-center justify-center flex-shrink-0 shadow-sm">
+                            <Building2 className="h-4 w-4 text-white" />
+                          </div>
+                          <div>
+                            <p className="font-medium text-sm">{c.name}</p>
+                            {c.signatoryName && (
+                              <p className="text-xs text-muted-foreground">{c.signatoryName}</p>
+                            )}
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell text-xs text-muted-foreground">
+                        {c.email ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Mail className="h-3 w-3" />
+                            {c.email}
+                          </span>
+                        ) : (
+                          "—"
                         )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </DataTableCard>
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell text-xs text-muted-foreground">
+                        {c.phone ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Phone className="h-3 w-3" />
+                            {c.phone}
+                          </span>
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
+                      <TableCell className="hidden xl:table-cell text-xs text-muted-foreground">
+                        {c.country ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Globe className="h-3 w-3" />
+                            {c.country}
+                          </span>
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
+                      <TableCell className="hidden xl:table-cell text-xs text-muted-foreground font-mono">
+                        {c.registrationNumber || <span className="font-sans">—</span>}
+                      </TableCell>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-1 justify-end">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2 text-xs gap-1"
+                            onClick={() => setEditCompany(c)}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            <span className="hidden sm:inline">Edit</span>
+                          </Button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" className="h-7 w-7 p-0">
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                              <DropdownMenuItem onClick={() => setViewCompany(c)}>
+                                <Eye className="mr-2 h-4 w-4" />
+                                View details
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem onClick={() => setEditCompany(c)}>
+                                <Pencil className="mr-2 h-4 w-4" />
+                                Edit
+                              </DropdownMenuItem>
+                              {isAdmin && (
+                                <DropdownMenuItem
+                                  className="text-destructive focus:text-destructive"
+                                  onClick={() => setDeleteTarget(c)}
+                                >
+                                  <Trash2 className="mr-2 h-4 w-4" />
+                                  Delete
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
 
       {viewCompany && (
         <CompanyDetailDialog
-          company={rows.find((c) => c.id === viewCompany.id) ?? viewCompany}
+          company={companies.find((c) => c.id === viewCompany.id) ?? viewCompany}
           open={!!viewCompany}
-          onOpenChange={(open) => !open && setViewCompany(null)}
+          onOpenChange={(o) => !o && setViewCompany(null)}
           onEdit={(c) => {
             setViewCompany(null);
-            openEdit(c);
+            setEditCompany(c);
           }}
           onRefresh={load}
         />
       )}
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>{editing ? "Edit company" : "Add company"}</DialogTitle></DialogHeader>
-          <form onSubmit={save} className="space-y-3">
-            <div><Label>Name *</Label><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></div>
-            <div><Label>Address</Label><Textarea value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} rows={2} /></div>
-            <div className="grid grid-cols-2 gap-3">
-              <div><Label>Email</Label><Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
-              <div><Label>Phone</Label><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div><Label>Country</Label><Input value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} /></div>
-              <div><Label>Registration No.</Label><Input value={form.registrationNumber} onChange={(e) => setForm({ ...form, registrationNumber: e.target.value })} /></div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div><Label>Signatory</Label><Input value={form.signatoryName} onChange={(e) => setForm({ ...form, signatoryName: e.target.value })} /></div>
-              <div><Label>Designation</Label><Input value={form.signatoryDesignation} onChange={(e) => setForm({ ...form, signatoryDesignation: e.target.value })} /></div>
-            </div>
-            <div><Label>Bank name</Label><Input value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.target.value })} /></div>
-            <div className="grid grid-cols-2 gap-3">
-              <div><Label>Account number</Label><Input value={form.bankAccountNumber} onChange={(e) => setForm({ ...form, bankAccountNumber: e.target.value })} /></div>
-              <div><Label>Account holder</Label><Input value={form.bankAccountHolder} onChange={(e) => setForm({ ...form, bankAccountHolder: e.target.value })} /></div>
-            </div>
-            <div><Label>SWIFT</Label><Input value={form.bankSwiftCode} onChange={(e) => setForm({ ...form, bankSwiftCode: e.target.value })} /></div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={saving}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {isAdmin && (
+        <CompanyFormDialog mode="create" open={addOpen} onOpenChange={setAddOpen} onSaved={load} />
+      )}
+      {editCompany && (
+        <CompanyFormDialog
+          mode="edit"
+          company={editCompany}
+          open={!!editCompany}
+          onOpenChange={(o) => !o && setEditCompany(null)}
+          onSaved={load}
+        />
+      )}
+      {deleteTarget && isAdmin && (
+        <DeleteCompanyDialog
+          company={deleteTarget}
+          open={!!deleteTarget}
+          onOpenChange={(o) => !o && setDeleteTarget(null)}
+          onDeleted={load}
+        />
+      )}
+    </div>
+  );
+}
 
-      <AlertDialog open={pendingDelete !== null} onOpenChange={(open) => { if (!open) setPendingDelete(null); }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete company?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will permanently delete the company record.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={() => pendingDelete !== null && remove(pendingDelete)}
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+function CompanyFormDialog(
+  props:
+    | {
+        mode: "create";
+        open: boolean;
+        onOpenChange: (o: boolean) => void;
+        onSaved: () => Promise<void>;
+      }
+    | {
+        mode: "edit";
+        company: Company;
+        open: boolean;
+        onOpenChange: (o: boolean) => void;
+        onSaved: () => Promise<void>;
+      },
+) {
+  const { mode, open, onOpenChange, onSaved } = props;
+  const { toast } = useToast();
+  const [form, setForm] = useState<CompanyFormState>(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [brandingData, setBrandingData] = useState<Company | null>(null);
+  const [brandingUploading, setBrandingUploading] = useState(false);
+
+  const companyId = mode === "edit" ? props.company.id : null;
+
+  useEffect(() => {
+    if (!open) return;
+    if (mode === "edit") {
+      setForm(companyToForm(props.company));
+    } else {
+      setForm(EMPTY_FORM);
+    }
+  }, [open, mode, mode === "edit" ? props.company.id : 0]);
+
+  const loadBranding = useCallback(async () => {
+    if (!companyId) return;
+    try {
+      const branded = await apiFetch<Company[]>("/companies?withBranding=true");
+      setBrandingData(branded.find((c) => c.id === companyId) ?? null);
+    } catch {
+      setBrandingData(null);
+    }
+  }, [companyId]);
+
+  useEffect(() => {
+    if (open && mode === "edit") void loadBranding();
+  }, [open, mode, loadBranding]);
+
+  const f = (key: keyof CompanyFormState) => (v: string) =>
+    setForm((s) => ({ ...s, [key]: v }));
+
+  async function handleImageUpload(kind: "letterheadImage" | "signatureImage", file: File | null) {
+    if (!file || !companyId) return;
+    if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
+      toast({ title: "PNG or JPG only", variant: "destructive" });
+      return;
+    }
+    if (file.size > MAX_RAW_FILE_BYTES) {
+      toast({ title: "Image must be under 10 MB", variant: "destructive" });
+      return;
+    }
+    setBrandingUploading(true);
+    try {
+      await uploadCompanyBranding(companyId, kind, file);
+      await loadBranding();
+      toast({ title: kind === "letterheadImage" ? "Letterhead saved" : "Signature saved" });
+    } catch (err) {
+      toast({
+        title: err instanceof Error ? err.message : "Failed to save image",
+        variant: "destructive",
+      });
+    } finally {
+      setBrandingUploading(false);
+    }
+  }
+
+  async function handleImageClear(kind: "letterheadImage" | "signatureImage") {
+    if (!companyId) return;
+    setBrandingUploading(true);
+    try {
+      await apiFetch(`/companies/${companyId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ [kind]: null }),
+      });
+      await loadBranding();
+      toast({ title: "Image removed" });
+    } catch (err) {
+      toast({
+        title: "Failed to remove",
+        description: err instanceof ApiError ? err.message : "",
+        variant: "destructive",
+      });
+    } finally {
+      setBrandingUploading(false);
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const name = form.name.trim();
+    if (!name) {
+      toast({ title: "Name is required", variant: "destructive" });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      if (mode === "create") {
+        const body: Record<string, string> = { name };
+        FORM_FIELDS.forEach((k) => {
+          const v = form[k].trim();
+          if (v) body[k] = v;
+        });
+        await apiFetch("/companies", { method: "POST", body: JSON.stringify(body) });
+        toast({ title: "Company added" });
+      } else {
+        const body: Record<string, string | null> = { name };
+        FORM_FIELDS.forEach((k) => {
+          const v = form[k].trim();
+          body[k] = v === "" ? null : v;
+        });
+        await apiFetch(`/companies/${props.company.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        });
+        toast({ title: "Company updated" });
+      }
+      onOpenChange(false);
+      await onSaved();
+    } catch (err) {
+      toast({
+        title: mode === "create" ? "Failed to add company" : "Failed to update",
+        description: err instanceof ApiError ? err.message : "",
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{mode === "create" ? "Add company" : "Edit company"}</DialogTitle>
+          <DialogDescription>
+            Companies are employers you generate Letters of Appointment for.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="col-span-2 space-y-1.5">
+              <Label>Company name *</Label>
+              <Input value={form.name} onChange={(e) => f("name")(e.target.value)} autoFocus />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Phone</Label>
+              <Input value={form.phone} onChange={(e) => f("phone")(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Email</Label>
+              <Input type="email" value={form.email} onChange={(e) => f("email")(e.target.value)} />
+            </div>
+            <div className="col-span-2 space-y-1.5">
+              <Label>Address</Label>
+              <Input value={form.address} onChange={(e) => f("address")(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Country</Label>
+              <Input
+                value={form.country}
+                onChange={(e) => f("country")(e.target.value)}
+                placeholder="e.g. Maldives"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Registration number</Label>
+              <Input
+                value={form.registrationNumber}
+                onChange={(e) => f("registrationNumber")(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Signatory name</Label>
+              <Input value={form.signatoryName} onChange={(e) => f("signatoryName")(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Signatory designation</Label>
+              <Input
+                value={form.signatoryDesignation}
+                onChange={(e) => f("signatoryDesignation")(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-3 pt-2 border-t">
+            <h3 className="text-sm font-semibold flex items-center gap-1.5 pt-1">
+              Bank details
+              <span className="text-[11px] text-muted-foreground font-normal">
+                Shown on invoices &amp; quotes
+              </span>
+            </h3>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="col-span-2 space-y-1.5">
+                <Label>Bank name</Label>
+                <Input
+                  value={form.bankName}
+                  onChange={(e) => f("bankName")(e.target.value)}
+                  placeholder="e.g. Bank of Maldives"
+                />
+              </div>
+              <div className="col-span-2 space-y-1.5">
+                <Label>Account holder</Label>
+                <Input
+                  value={form.bankAccountHolder}
+                  onChange={(e) => f("bankAccountHolder")(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Account number</Label>
+                <Input
+                  value={form.bankAccountNumber}
+                  onChange={(e) => f("bankAccountNumber")(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>SWIFT / BIC</Label>
+                <Input
+                  value={form.bankSwiftCode}
+                  onChange={(e) => f("bankSwiftCode")(e.target.value)}
+                  placeholder="e.g. BMLIMVMV"
+                />
+              </div>
+            </div>
+          </div>
+
+          {mode === "edit" && companyId && (
+            <div className="space-y-3 pt-2 border-t">
+              <h3 className="text-sm font-semibold flex items-center gap-1.5 pt-1">
+                <ImageIcon className="h-4 w-4 text-muted-foreground" /> Branding
+                {brandingUploading && (
+                  <span className="text-[10px] text-muted-foreground animate-pulse ml-1">
+                    Saving…
+                  </span>
+                )}
+              </h3>
+              <div className="grid grid-cols-2 gap-4">
+                <ImageSlot
+                  label="Letterhead"
+                  hint="PNG/JPG · auto-compressed · appears at top of LOA prints"
+                  dataUrl={brandingData?.letterheadImage ?? null}
+                  onPick={(file) => void handleImageUpload("letterheadImage", file)}
+                  onClear={() => void handleImageClear("letterheadImage")}
+                  previewClass="h-28"
+                  disabled={brandingUploading}
+                />
+                <ImageSlot
+                  label="Signature"
+                  hint="PNG/JPG · auto-compressed · printed above signatory name"
+                  dataUrl={brandingData?.signatureImage ?? null}
+                  onPick={(file) => void handleImageUpload("signatureImage", file)}
+                  onClear={() => void handleImageClear("signatureImage")}
+                  previewClass="h-28"
+                  disabled={brandingUploading}
+                />
+              </div>
+              <p className="text-[11px] text-muted-foreground">Images save immediately when selected.</p>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {mode === "create" ? "Add company" : "Save changes"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DeleteCompanyDialog({
+  company,
+  open,
+  onOpenChange,
+  onDeleted,
+}: {
+  company: Company;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  onDeleted: () => Promise<void>;
+}) {
+  const { toast } = useToast();
+  const [deleting, setDeleting] = useState(false);
+
+  async function onConfirm() {
+    setDeleting(true);
+    try {
+      await apiFetch(`/companies/${company.id}`, { method: "DELETE" });
+      toast({ title: `${company.name} deleted` });
+      onOpenChange(false);
+      await onDeleted();
+    } catch (err) {
+      toast({
+        title: "Failed to delete",
+        description: err instanceof ApiError ? err.message : "",
+        variant: "destructive",
+      });
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete &ldquo;{company.name}&rdquo;?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Any candidates assigned to this company will be unlinked (their passport data is kept).
+            This action cannot be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={(e) => {
+              e.preventDefault();
+              void onConfirm();
+            }}
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            disabled={deleting}
+          >
+            {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Delete"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+function ImageSlot({
+  label,
+  hint,
+  dataUrl,
+  onPick,
+  onClear,
+  previewClass,
+  disabled,
+}: {
+  label: string;
+  hint: string;
+  dataUrl: string | null;
+  onPick: (f: File | null) => void;
+  onClear: () => void;
+  previewClass: string;
+  disabled?: boolean;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium">{label}</span>
+        {dataUrl && (
+          <button
+            type="button"
+            onClick={onClear}
+            disabled={disabled}
+            className="text-[10px] text-muted-foreground hover:text-destructive flex items-center gap-1"
+          >
+            <X className="h-3 w-3" /> Remove
+          </button>
+        )}
+      </div>
+      <div
+        className={`relative rounded-md border border-dashed border-border bg-muted/20 overflow-hidden flex items-center justify-center ${previewClass}`}
+      >
+        {dataUrl ? (
+          <BrandImage src={dataUrl} alt={label} className="max-h-full max-w-full" />
+        ) : (
+          <div className="flex flex-col items-center gap-1.5 text-xs text-muted-foreground">
+            <ImageIcon className="h-5 w-5 opacity-40" />
+            <span>No image</span>
+          </div>
+        )}
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[10px] text-muted-foreground flex-1 truncate">{hint}</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-7 text-xs"
+          disabled={disabled}
+          onClick={() => inputRef.current?.click()}
+        >
+          <Upload className="h-3 w-3 mr-1" /> {dataUrl ? "Replace" : "Upload"}
+        </Button>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/png,image/jpeg"
+          className="hidden"
+          onChange={(e) => {
+            onPick(e.target.files?.[0] ?? null);
+            if (inputRef.current) inputRef.current.value = "";
+          }}
+        />
+      </div>
     </div>
   );
 }

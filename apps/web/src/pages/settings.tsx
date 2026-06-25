@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import {
   Settings,
   Building2,
@@ -17,6 +17,10 @@ import {
   Check,
   Pencil,
   Tag,
+  Copy,
+  RefreshCw,
+  Puzzle,
+  KeyRound,
 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,6 +47,7 @@ import {
   ApiError,
 } from "@/lib/api";
 import { applyAccentHuePreview, fetchBranding } from "@/hooks/use-system-settings";
+import { BrandImage } from "@/components/brand-image";
 import {
   ACCENT_HUE_PRESETS,
   EXPENSE_CATEGORY_COLORS,
@@ -53,15 +58,67 @@ import {
   type CategoryColorId,
 } from "@/lib/category-colors";
 
-const LOGO_MAX_BYTES = 1024 * 1024;
+import { compressImageFile } from "@/lib/compress-image";
 
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
+function LogoUploadField({
+  label,
+  description,
+  previewClassName,
+  value,
+  inputRef,
+  onPick,
+  onClear,
+}: {
+  label: string;
+  description: string;
+  previewClassName: string;
+  value: string | null;
+  inputRef: RefObject<HTMLInputElement | null>;
+  onPick: (file: File) => void;
+  onClear: () => void;
+}) {
+  return (
+    <div className="space-y-3">
+      <div>
+        <Label>{label}</Label>
+        <p className="text-xs text-muted-foreground mt-1">{description}</p>
+      </div>
+      <div className="h-32 rounded-xl border border-dashed border-border overflow-hidden relative">
+        <div className="absolute inset-0 logo-checkerboard" aria-hidden />
+        <div
+          className={`absolute inset-0 flex items-center justify-center ${previewClassName}`}
+        >
+          {value ? (
+            <BrandImage src={value} alt={label} className="max-h-full max-w-full p-2" />
+          ) : (
+            <span className="text-xs text-muted-foreground">No logo uploaded</span>
+          )}
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <Button type="button" size="sm" variant="outline" onClick={() => inputRef.current?.click()}>
+          <Upload className="h-3.5 w-3.5 mr-1.5" /> Upload
+        </Button>
+        {value && (
+          <Button type="button" size="sm" variant="ghost" onClick={onClear}>
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        )}
+      </div>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) onPick(file);
+          e.target.value = "";
+        }}
+      />
+      <p className="text-xs text-muted-foreground">PNG with transparency recommended. Large files are resized automatically.</p>
+    </div>
+  );
 }
 
 function ColorSwatch({
@@ -125,7 +182,8 @@ function SystemSection() {
   const [saving, setSaving] = useState(false);
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
-  const logoRef = useRef<HTMLInputElement>(null);
+  const logoLightRef = useRef<HTMLInputElement>(null);
+  const logoDarkRef = useRef<HTMLInputElement>(null);
 
   const [form, setForm] = useState({
     appName: "LEO OS",
@@ -137,6 +195,7 @@ function SystemSection() {
     companyWebsite: "",
     companyRegistrationNumber: "",
     logoImage: null as string | null,
+    logoImageDark: null as string | null,
     openaiOcrBaseUrl: "",
     openaiOcrModel: "",
   });
@@ -156,6 +215,7 @@ function SystemSection() {
         companyWebsite: s.companyWebsite ?? "",
         companyRegistrationNumber: s.companyRegistrationNumber ?? "",
         logoImage: s.logoImage ?? null,
+        logoImageDark: s.logoImageDark ?? null,
         openaiOcrBaseUrl: s.openaiOcrBaseUrl ?? "",
         openaiOcrModel: s.openaiOcrModel ?? "",
       });
@@ -195,6 +255,7 @@ function SystemSection() {
         companyWebsite: form.companyWebsite.trim() || null,
         companyRegistrationNumber: form.companyRegistrationNumber.trim() || null,
         logoImage: form.logoImage,
+        logoImageDark: form.logoImageDark,
         openaiOcrBaseUrl: form.openaiOcrBaseUrl.trim() || null,
         openaiOcrModel: form.openaiOcrModel.trim() || null,
       };
@@ -209,9 +270,15 @@ function SystemSection() {
       await fetchBranding();
       toast({ title: "Settings saved" });
     } catch (err) {
+      const description =
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "";
       toast({
         title: "Save failed",
-        description: err instanceof ApiError ? err.message : "",
+        description: description || "Check your connection and try again.",
         variant: "destructive",
       });
     } finally {
@@ -232,18 +299,28 @@ function SystemSection() {
     }
   }
 
-  async function pickLogo(file: File | null) {
-    if (!file) return;
+  async function pickLogoFile(
+    file: File,
+    field: "logoImage" | "logoImageDark",
+  ) {
     if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) {
       toast({ title: "Use PNG, JPEG, or WebP", variant: "destructive" });
       return;
     }
-    if (file.size > LOGO_MAX_BYTES) {
-      toast({ title: "Max 1 MB", variant: "destructive" });
+    if (file.size > 5 * 1024 * 1024) {
+      toast({ title: "Image too large", description: "Use a file under 5 MB.", variant: "destructive" });
       return;
     }
-    const dataUrl = await readFileAsDataUrl(file);
-    setForm((f) => ({ ...f, logoImage: dataUrl }));
+    try {
+      const dataUrl = await compressImageFile(file);
+      setForm((f) => ({ ...f, [field]: dataUrl }));
+    } catch (err) {
+      toast({
+        title: "Could not process image",
+        description: err instanceof Error ? err.message : "Try a smaller PNG or JPEG.",
+        variant: "destructive",
+      });
+    }
   }
 
   if (loading) {
@@ -264,53 +341,40 @@ function SystemSection() {
           <CardTitle className="text-base flex items-center gap-2">
             <Cog className="h-4 w-4 text-primary" /> App identity
           </CardTitle>
-          <CardDescription>Name and logo shown in the sidebar and browser tab.</CardDescription>
+          <CardDescription>
+            App name and logos for light and dark surfaces. Use PNG with a transparent background.
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid md:grid-cols-[200px,1fr] gap-6">
-            <div className="space-y-3">
-              <Label>Logo</Label>
-              <div className="h-32 rounded-xl border border-dashed border-border bg-muted/30 flex items-center justify-center overflow-hidden">
-                {form.logoImage ? (
-                  <img src={form.logoImage} alt="Logo" className="max-h-full max-w-full object-contain p-2" />
-                ) : (
-                  <span className="text-xs text-muted-foreground">No logo uploaded</span>
-                )}
-              </div>
-              <div className="flex gap-2">
-                <Button type="button" size="sm" variant="outline" onClick={() => logoRef.current?.click()}>
-                  <Upload className="h-3.5 w-3.5 mr-1.5" /> Upload
-                </Button>
-                {form.logoImage && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setForm((f) => ({ ...f, logoImage: null }))}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </Button>
-                )}
-              </div>
-              <input
-                ref={logoRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                className="hidden"
-                onChange={(e) => e.target.files?.[0] && pickLogo(e.target.files[0])}
-              />
-              <p className="text-xs text-muted-foreground">PNG, JPEG, or WebP — max 1 MB.</p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="appName">App name</Label>
-              <Input
-                id="appName"
-                value={form.appName}
-                onChange={(e) => setForm({ ...form, appName: e.target.value })}
-                placeholder="LEO OS"
-              />
-              <p className="text-xs text-muted-foreground">Displayed in the sidebar header and document title.</p>
-            </div>
+          <div className="grid md:grid-cols-2 gap-6">
+            <LogoUploadField
+              label="Light logo"
+              description="Shown on login, invoices, and light backgrounds."
+              previewClassName="bg-background/95"
+              value={form.logoImage}
+              inputRef={logoLightRef}
+              onPick={(file) => pickLogoFile(file, "logoImage")}
+              onClear={() => setForm((f) => ({ ...f, logoImage: null }))}
+            />
+            <LogoUploadField
+              label="Dark logo"
+              description="Shown in the sidebar and other dark surfaces."
+              previewClassName="bg-sidebar/95"
+              value={form.logoImageDark}
+              inputRef={logoDarkRef}
+              onPick={(file) => pickLogoFile(file, "logoImageDark")}
+              onClear={() => setForm((f) => ({ ...f, logoImageDark: null }))}
+            />
+          </div>
+          <div className="space-y-2 max-w-md">
+            <Label htmlFor="appName">App name</Label>
+            <Input
+              id="appName"
+              value={form.appName}
+              onChange={(e) => setForm({ ...form, appName: e.target.value })}
+              placeholder="LEO OS"
+            />
+            <p className="text-xs text-muted-foreground">Displayed in the sidebar header and document title.</p>
           </div>
         </CardContent>
       </Card>
@@ -502,6 +566,10 @@ function SystemSection() {
         </CardContent>
       </Card>
 
+      <PasswordCard hasCustomPassword={data?.hasCustomPassword ?? false} />
+
+      <ExtensionTokenCard />
+
       <div className="sticky bottom-4 flex justify-end">
         <Button onClick={save} disabled={saving} size="lg" className="shadow-lg">
           {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
@@ -509,6 +577,227 @@ function SystemSection() {
         </Button>
       </div>
     </div>
+  );
+}
+
+function ExtensionTokenCard() {
+  const { toast } = useToast();
+  const [token, setToken] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [regenerating, setRegenerating] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await apiFetch<{ token: string }>("/auth/extension-token");
+      setToken(res.token);
+    } catch (err) {
+      toast({
+        title: "Failed to load extension token",
+        description: err instanceof ApiError ? err.message : "",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function regenerate() {
+    setRegenerating(true);
+    try {
+      const res = await apiFetch<{ token: string }>("/auth/extension-token/regenerate", {
+        method: "POST",
+      });
+      setToken(res.token);
+      toast({ title: "Extension token regenerated" });
+    } catch (err) {
+      toast({
+        title: "Failed to regenerate token",
+        description: err instanceof ApiError ? err.message : "",
+        variant: "destructive",
+      });
+    } finally {
+      setRegenerating(false);
+    }
+  }
+
+  async function copyToken() {
+    if (!token) return;
+    try {
+      await navigator.clipboard.writeText(token);
+      toast({ title: "Copied to clipboard" });
+    } catch {
+      toast({ title: "Copy failed", variant: "destructive" });
+    }
+  }
+
+  return (
+    <Card className="border-card-border shadow-sm">
+      <CardHeader className="pb-4">
+        <CardTitle className="text-base flex items-center gap-2">
+          <Puzzle className="h-4 w-4 text-primary" /> Browser extension
+        </CardTitle>
+        <CardDescription>
+          Token used by the LEO Chrome extension to authenticate API requests.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {loading ? (
+          <div className="flex justify-center py-4">
+            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center gap-2">
+              <Input readOnly value={token ?? ""} className="font-mono text-xs" />
+              <Button type="button" variant="outline" size="icon" onClick={() => void copyToken()} disabled={!token}>
+                <Copy className="h-4 w-4" />
+              </Button>
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={() => void regenerate()} disabled={regenerating}>
+              {regenerating ? (
+                <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5 mr-1" />
+              )}
+              Regenerate token
+            </Button>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function PasswordCard({ hasCustomPassword }: { hasCustomPassword: boolean }) {
+  const { toast } = useToast();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNext, setShowNext] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  async function submit() {
+    if (next.length < 6) {
+      toast({
+        title: "New password too short",
+        description: "Use at least 6 characters.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (next !== confirm) {
+      toast({ title: "Passwords do not match", variant: "destructive" });
+      return;
+    }
+    setSaving(true);
+    try {
+      await apiFetch("/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({ currentPassword: current, newPassword: next }),
+      });
+      setCurrent("");
+      setNext("");
+      setConfirm("");
+      toast({ title: "Password updated" });
+    } catch (err) {
+      const status = err instanceof ApiError ? err.status : 0;
+      toast({
+        title: status === 401 ? "Current password is incorrect" : "Failed to update password",
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card className="border-card-border shadow-sm">
+      <CardContent className="p-6 space-y-5">
+        <div className="flex items-center gap-2">
+          <KeyRound className="h-3.5 w-3.5 text-amber-500" />
+          <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-muted-foreground">
+            Security
+          </span>
+        </div>
+        <h2 className="text-xl font-semibold tracking-tight -mt-3">Change password</h2>
+        <p className="text-xs text-muted-foreground -mt-2">
+          {hasCustomPassword
+            ? "A custom password is currently in use."
+            : "You're still using the initial environment password. Set a new one to take ownership."}
+        </p>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium">Current password</Label>
+            <div className="relative">
+              <Input
+                type={showCurrent ? "text" : "password"}
+                value={current}
+                onChange={(e) => setCurrent(e.target.value)}
+                autoComplete="current-password"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrent((v) => !v)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                tabIndex={-1}
+              >
+                {showCurrent ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              </button>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium">New password</Label>
+            <div className="relative">
+              <Input
+                type={showNext ? "text" : "password"}
+                value={next}
+                onChange={(e) => setNext(e.target.value)}
+                autoComplete="new-password"
+              />
+              <button
+                type="button"
+                onClick={() => setShowNext((v) => !v)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                tabIndex={-1}
+              >
+                {showNext ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              </button>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium">Confirm new password</Label>
+            <Input
+              type={showNext ? "text" : "password"}
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              autoComplete="new-password"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <Button
+            size="sm"
+            onClick={() => void submit()}
+            disabled={!current || !next || !confirm || saving}
+          >
+            {saving ? (
+              <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+            ) : (
+              <KeyRound className="h-3.5 w-3.5 mr-1" />
+            )}
+            Update password
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
